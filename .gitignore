@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.firebase/
+.firebaserc
+.env*
+*.log
+/data/teambalance-ed8b0-*.json

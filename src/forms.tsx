@@ -1,0 +1,195 @@
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { modes } from '../functions/domain.mjs';
+import { Button, Field, Progress } from './ui';
+import { Due, type ModalKind } from './workspace';
+import { validateForm } from './form-validation';
+import { dateLabel, dateTimeLabel, displayName, errorMessage, memberName, membersOf, taskCreator, type Room, type Task, type Team, type User } from './model';
+
+function AssignmentFields({room, report}: {room?: Room; report: (value: string)=>void}) {
+  const [assignment,setAssignment] = useState(room?.assignment ?? '');
+  return <>
+    <Field label="과제 안내문"><textarea name="assignment" value={assignment} onChange={event=>setAssignment(event.target.value)} required maxLength={12000} placeholder="과제 공지를 복사해 붙여넣거나 직접 작성하세요." /></Field>
+    <details className="assignment-import">
+      <summary>파일에 적힌 과제 내용 붙여넣기 <span className="muted">(선택)</span></summary>
+      <p className="muted">메모장 파일(.txt)이나 마크다운 파일(.md)을 고르면 파일 속 글이 위 과제 안내문에 채워져요. 이미 적은 글은 파일 내용으로 바뀝니다.</p>
+      <input type="file" aria-label="과제 안내문 텍스트 파일 선택" accept=".txt,.md,text/plain,text/markdown" onChange={async event=>{
+      const file = event.target.files?.[0];
+      if (!file) return;
+      try {
+        if (file.size>48000) throw new Error('12,000자 이하의 UTF-8 텍스트 파일을 선택하세요.');
+        const content = new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer());
+        if (content.length>12000) throw new Error('12,000자 이하의 UTF-8 텍스트 파일을 선택하세요.');
+        setAssignment(content);
+        report('');
+      } catch (error) { report(errorMessage(error)); }
+      }} />
+    </details>
+    <Field label="제출 마감일"><input type="date" name="deadline" defaultValue={room?.deadline} /></Field>
+  </>;
+}
+
+function ModeField({value='free'}: {value?: Room['mode']}) {
+  return <Field label="팀 배정 방식"><select name="mode" defaultValue={value}>{Object.entries(modes).map(([code,label])=><option key={code} value={code}>{label}</option>)}</select></Field>;
+}
+
+function AssigneeOptions({room,team,unassigned}: {room?: Room;team?: Team;unassigned?: boolean}) {
+  return <>{unassigned && <option value="">미배정</option>}{room && team && membersOf(room,team).map(member=><option key={member.id} value={member.id}>{displayName(member)}</option>)}</>;
+}
+
+function DraftFields({room,team,demo}: {room: Room; team: Team; demo: boolean}) {
+  const [tasks,setTasks] = useState(team.draft ?? []);
+  const members = membersOf(room,team);
+  function edit(index: number, changes: Partial<Task>) {
+    setTasks(current=>current.map((task,i)=>i===index ? {...task,...changes} : task));
+  }
+  return <>
+    <p className="muted">{demo ? '브라우저 체험에서 생성한 예시입니다.' : 'Gemini가 만든 초안입니다.'} 예상 시간과 담당자를 검토한 뒤 확정하세요.</p>
+    <div aria-live="polite">{members.map(member=>{
+      const hours = [...team.tasks.filter(task=>task.status!=='완료'), ...tasks].filter(task=>task.assignee===member.id).reduce((sum,task)=>sum+task.hours,0);
+      return <div className="policy" key={member.id}><small>{displayName(member)} · {hours}/{member.hours}시간</small><Progress value={Math.round(hours/member.hours*100)} /></div>;
+    })}</div>
+    {tasks.map((task,index)=><div className="draft-item" key={task.id}>
+      <Field label="업무명"><input name={'title-'+index} defaultValue={task.title} required maxLength={100} /></Field>
+      <p className="muted">{task.details}{task.reason && ' · '+task.reason}</p>
+      <div className="fields">
+        <Field label="담당자"><select name={'assignee-'+index} value={task.assignee} onChange={event=>edit(index,{assignee:event.target.value})}><AssigneeOptions room={room} team={team} /></select></Field>
+        <Field label="예상 시간"><input name={'hours-'+index} type="number" min=".5" max="80" step=".5" required defaultValue={task.hours} onChange={event=>edit(index,{hours:Number(event.target.value)})} /></Field>
+      </div>
+    </div>)}
+  </>;
+}
+
+export interface DialogState { kind: ModalKind; room?: Room; team?: Team; task?: Task }
+
+export function RoomDialog({state, user, demo, close, submit}: {
+  state: DialogState; user: User; demo: boolean; close: ()=>void;
+  submit: (action: string, data: Record<string,unknown>) => Promise<void>;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const [failure,setFailure] = useState('');
+  const [pending,setPending] = useState(false);
+  const {kind,room,team,task} = state;
+  const professor = user.role==='professor';
+  const canSubmitTask = kind==='submitTask' && task?.assignee===user.id && !task.submission;
+  useEffect(()=>{
+    const dialog = ref.current;
+    dialog?.showModal();
+    return ()=>dialog?.close();
+  },[]);
+  let title = '';
+  let label = '저장';
+  let content: ReactNode;
+  switch (kind) {
+    case 'create':
+      title = professor ? '수업방 만들기' : '팀방 만들기'; label = '방 만들기';
+      content = <>{!professor && <p className="room-leader-note"><strong>방을 만드는 사람이 자동으로 팀장이 돼요.</strong> 방을 만든 뒤 초대 코드를 팀원에게 공유하세요.</p>}
+        <Field label="프로젝트 이름"><input name="title" required maxLength={100} placeholder="프로젝트 이름을 입력하세요." /></Field>
+        <AssignmentFields report={setFailure} />
+        {professor && <div className="fields"><Field label="팀 수"><input type="number" name="count" min={2} max={12} defaultValue={3} required /></Field><ModeField /></div>}</>;
+      break;
+    case 'assignment':
+      title = '과제 안내 수정'; content = <AssignmentFields room={room} report={setFailure} />; break;
+    case 'brief':
+      title = '과제 안내'; content = <><p className="brief">{room?.assignment}</p><Due date={room?.deadline ?? ''} /></>; break;
+    case 'join':
+      title = '코드로 참여'; label = '참여';
+      content = <Field label="초대 코드"><input name="code" required maxLength={16} autoComplete="off" autoCapitalize="characters" placeholder="초대 코드 10자리" /></Field>;
+      break;
+    case 'policy':
+      title = '팀 배정 설정'; content = <ModeField value={room?.mode} />; break;
+    case 'choose':
+      title = '팀 선택'; label = '팀 선택';
+      content = <Field label="참여할 팀"><select name="team" defaultValue={room?.self?.team || room?.options[0]?.id}>{room?.options.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></Field>;
+      break;
+    case 'shuffle':
+      title = '랜덤 배정'; label = title;
+      content = <p className="muted">참여 학생 전체를 다시 배정합니다. 이동하는 학생의 기존 업무는 미배정으로 바뀌어요.</p>;
+      break;
+    case 'transferLeader':
+      title = '팀장 넘기기'; label = '팀장 권한 넘기기';
+      content = <>
+        <p className="muted">선택한 팀원이 팀장이 되고, 내 계정은 일반 팀원으로 남아요.</p>
+        <Field label="새 팀장"><select name="member" required defaultValue="">
+          <option value="">팀원을 선택하세요</option>
+          {room?.members.filter(member => member.team === room.self?.team && member.id !== room.self?.id)
+            .map(member => <option key={member.id} value={member.id}>{displayName(member)}</option>)}
+        </select></Field>
+      </>;
+      break;
+    case 'profile':
+      title = '내 팀원 정보';
+      content = <><Field label="선호 역할"><input name="skills" maxLength={180} defaultValue={room?.self?.skills} placeholder="예: 자료 조사, UI 디자인" /></Field>
+        <Field label="가용 시간 (시간)"><input type="number" name="hours" min=".5" max="80" step=".5" required defaultValue={room?.self?.hours ?? 5} /></Field></>;
+      break;
+    case 'task':
+      title = task ? '업무 수정' : '업무 추가';
+      content = <><input type="hidden" name="id" value={task?.id ?? ''} /><Field label="업무명"><input name="title" required maxLength={100} defaultValue={task?.title} /></Field>
+        <Field label="완료 조건"><textarea name="details" maxLength={300} defaultValue={task?.details} /></Field>
+        <div className="fields"><Field label="담당자">{task?.submission && <input type="hidden" name="assignee" value={task.assignee} />}<select name={task?.submission ? undefined : 'assignee'} disabled={!!task?.submission} defaultValue={task?.assignee ?? ''}><AssigneeOptions room={room} team={team} unassigned /></select></Field>
+          <Field label="예상 시간"><input name="hours" type="number" min=".5" max="80" step=".5" required defaultValue={task?.hours ?? 1} /></Field></div></>;
+      break;
+    case 'submitTask':
+      title = task?.title ?? '업무 상세';
+      label = '제출하기';
+      content = task && room && <>
+        <div className="task-detail-meta">
+          <span>만든 사람 <b>{displayName(taskCreator(room,task))}</b></span>
+          <span>담당자 <b>{memberName(room,task.assignee)}</b></span>
+          <span>마감 <b>{dateLabel(task.due)}</b></span>
+        </div>
+        {task.details && <section className="task-detail-section"><h3>업무 안내</h3><p>{task.details}</p></section>}
+        {task.submission ? <section className="task-detail-section">
+          <h3>제출 내용</h3><p>{task.submission.text}</p><small className="muted">{dateTimeLabel(task.submission.submittedAt)} 제출</small>
+        </section> : canSubmitTask ? <>
+          <input type="hidden" name="id" value={task.id} />
+          <Field label="제출 내용"><textarea name="text" required maxLength={1500} rows={6} placeholder="작업 결과를 작성해 주세요." /></Field>
+          <p className="muted">제출하면 업무가 완료로 바뀌어요.</p>
+        </> : <p className="muted">아직 제출된 내용이 없어요.</p>}
+      </>;
+      break;
+    case 'deleteTask':
+      title = '업무를 삭제할까요?'; label = '삭제';
+      content = <>
+        <input type="hidden" name="id" value={task?.id ?? ''} />
+        <p className="file-delete-name"><strong>{task?.title}</strong></p>
+        <p className="muted">삭제한 업무는 되돌릴 수 없어요. 제출한 내용이 있으면 함께 삭제돼요.</p>
+      </>;
+      break;
+    case 'draft':
+      title = '분담안 검토'; label = '분담 확정';
+      content = room && team && <DraftFields room={room} team={team} demo={demo} />;
+      break;
+  }
+  async function perform(action: string, data: Record<string,unknown>) {
+    setFailure('');
+    setPending(true);
+    try { await submit(action,data); }
+    catch (error) { setFailure(errorMessage(error)); }
+    finally { setPending(false); }
+  }
+  function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const invalid = validateForm(event.currentTarget);
+    if (invalid) {
+      setFailure(invalid);
+      return;
+    }
+    const fields = new FormData(event.currentTarget);
+    const data: Record<string,unknown> = Object.fromEntries(fields);
+    if (kind==='draft') data.tasks = team?.draft?.map((item,index)=>({
+      ...item,title:fields.get('title-'+index),assignee:fields.get('assignee-'+index),hours:fields.get('hours-'+index)
+    }));
+    void perform(kind==='draft' ? 'confirm' : kind,data);
+  }
+  return <dialog id="dialog" ref={ref} className={kind==='draft' ? 'large' : undefined} aria-labelledby="dialog-title" onCancel={event=>{event.preventDefault();if(!pending) close();}}>
+    <div className="dialog-head"><h2 id="dialog-title">{title}</h2><Button variant="icon" icon="close" aria-label="닫기" disabled={pending} onClick={close} /></div>
+    {kind==='brief' || (kind==='submitTask' && !canSubmitTask) ? <div className="dialog-body">{content}</div> : <form className="dialog-body" noValidate onSubmit={save}>
+      {content}{failure && <p className="form-error" role="alert">{failure}</p>}
+      <div className="dialog-foot">
+        {kind==='draft' && <Button disabled={pending} onClick={()=>void perform('discard',{})}>초안 삭제</Button>}
+        {kind==='deleteTask' && <Button autoFocus disabled={pending} onClick={close}>취소</Button>}
+        <Button type="submit" variant="primary" className={kind==='deleteTask' ? 'delete-confirm' : undefined} disabled={pending}>{label}</Button>
+      </div>
+    </form>}
+  </dialog>;
+}
