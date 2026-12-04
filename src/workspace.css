@@ -214,11 +214,11 @@
   display: flex;
   flex-direction: column;
   height: max(140px,var(--chat-height,29dvh));
-  gap: 12px;
+  gap: 11px;
   overflow-y: auto;
   overscroll-behavior-y: contain;
   padding: 13px 12px;
-  background: #f4f7fc;
+  background: #eaf0fa;
 }
 .chat-empty { margin: auto; text-align: center; color: #586681; font-size: .84rem; }
 .chat-message { display: flex; align-items: flex-start; gap: 7px; font-size: .83rem; }
@@ -226,14 +226,19 @@
 .chat-message strong { font-size: .73rem; }
 .chat-message .avatar { flex: none; }
 .chat-message[data-mine="true"] { justify-content: flex-end; text-align: right; }
-.chat-message[data-grouped="true"] { margin-top: -10px; }
+.chat-message[data-grouped="true"] { margin-top: -7px; }
 .chat-message[data-grouped="true"][data-mine="false"] { padding-left: 38px; }
+.chat-date { align-self: center; display: flex; align-items: center; gap: 5px; padding: 4px 9px; border-radius: 999px; background: #dae4f2; color: #465773; font-size: .71rem; }
+.chat-date svg { width: 13px; height: 13px; }
 .chat-bubble-row { display: flex; align-items: flex-end; gap: 5px; }
-.chat-message[data-mine="true"] .chat-bubble-row { justify-content: flex-end; }
-.chat-unread { padding-bottom: 5px; color: #364e94; font-size: .72rem; font-weight: 800; }
-.chat-bubble { margin: 3px 0; padding: 7px 10px; border: 1px solid #dce4f0; border-radius: 10px; text-align: start; white-space: pre-wrap; overflow-wrap: anywhere; background: #fff; }
-.chat-message[data-mine="true"] .chat-bubble { background: #e3ecff; border-color: #d1dffa; }
-.chat-message time { color: #586681; font-size: .66rem; }
+.chat-message[data-mine="true"] .chat-bubble-row { flex-direction: row-reverse; }
+.chat-message-meta { display: grid; flex: none; padding-bottom: 2px; white-space: nowrap; line-height: 1.2; }
+.chat-unread { color: #364e94; font-size: .69rem; font-weight: 800; }
+.chat-bubble { min-width: 0; padding: 6px 9px; border: 1px solid #dce4f0; border-radius: 9px; text-align: start; white-space: pre-wrap; overflow-wrap: anywhere; background: #fff; }
+.chat-message[data-mine="true"] .chat-bubble { background: #dae5ff; border-color: #c6d5f5; }
+.chat-message[data-grouped="false"] .chat-bubble { border-top-left-radius: 3px; }
+.chat-message[data-mine="true"][data-grouped="false"] .chat-bubble { border-top-left-radius: 9px; border-top-right-radius: 3px; }
+.chat-message time { color: #586681; font-size: .65rem; }
 .chat-compose { padding: 10px 12px; }
 .chat-compose > div { display: flex; gap: 6px; }
 .chat-compose input { flex: 1; min-width: 0; }

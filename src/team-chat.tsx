@@ -1,6 +1,9 @@
-import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
+import { Fragment, useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { Avatar, Button, Icon } from './ui';
-import { dateTimeLabel, displayName, errorMessage, membersOf, type ChatMessage, type Room, type Store, type Team, type User } from './model';
+import { displayName, errorMessage, membersOf, type ChatMessage, type Room, type Store, type Team, type User } from './model';
+
+const chatDay = new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',dateStyle:'full'});
+const chatTime = new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',hour:'numeric',minute:'2-digit',hour12:true});
 
 export function TeamChat({room,team,user,store}: {room:Room;team:Team;user:User;store:Store}) {
   const peers = membersOf(room,team).filter(member=>member.id!==user.id);
@@ -123,13 +126,22 @@ function Conversation({room,team,user,store,peer}: {room:Room;team:Team;user:Use
         const grouped = sameGroup(message,messages[index-1]);
         const showTime = !sameGroup(message,messages[index+1]);
         const unread = mine ? recipients.filter(id=>(reads[id] ?? 0)<message.createdAt).length : 0;
-        return <article key={message.id} className="chat-message" data-mine={mine} data-grouped={grouped}>
+        const day = chatDay.format(message.createdAt);
+        const previous = messages[index-1];
+        return <Fragment key={message.id}>
+          {(!previous || chatDay.format(previous.createdAt)!==day) && <div className="chat-date"><Icon name="calendar" />{day}</div>}
+          <article className="chat-message" data-mine={mine} data-grouped={grouped}>
           {!mine && !grouped && <Avatar name={name} image={sender?.avatar} />}
-          <div>{!grouped && <strong>{mine ? '나' : name}</strong>}
-            <div className="chat-bubble-row">{unread>0 && <span className="chat-unread" aria-label={'안 읽은 사람 '+unread+'명'}>{unread}</span>}<div className="chat-bubble">{message.text}</div></div>
-            {showTime && <time dateTime={new Date(message.createdAt).toISOString()}>{dateTimeLabel(message.createdAt)}</time>}
+          <div>{!mine && !grouped && <strong>{name}</strong>}
+            <div className="chat-bubble-row">
+              <div className="chat-bubble">{message.text}</div>
+              {(unread>0 || showTime) && <div className="chat-message-meta">
+                {unread>0 && <span className="chat-unread" aria-label={'안 읽은 사람 '+unread+'명'}>{unread}</span>}
+                {showTime && <time dateTime={new Date(message.createdAt).toISOString()}>{chatTime.format(message.createdAt)}</time>}
+              </div>}
+            </div>
           </div>
-        </article>;
+        </article></Fragment>;
       })}
     </div>
     <form className="chat-compose" onSubmit={send}>
