@@ -39,9 +39,17 @@ service cloud.firestore {
         allow get, list: if request.auth != null && inChatTeam(request.auth.uid, code, team);
         allow create: if request.auth != null && inChatTeam(request.auth.uid, code, team) && validChatMessage();
       }
+      match /teams/{team}/reads/{reader} {
+        allow get, list: if request.auth != null && inChatTeam(request.auth.uid, code, team);
+        allow create, update: if request.auth != null && inChatTeam(request.auth.uid, code, team) && validChatRead(reader);
+      }
       match /teams/{team}/direct/{first}/peers/{second}/messages/{message} {
         allow get, list: if canUseDirectChat(code, team, first, second);
         allow create: if canUseDirectChat(code, team, first, second) && validChatMessage();
+      }
+      match /teams/{team}/direct/{first}/peers/{second}/reads/{reader} {
+        allow get, list: if canUseDirectChat(code, team, first, second);
+        allow create, update: if canUseDirectChat(code, team, first, second) && validChatRead(reader);
       }
     }
 
@@ -71,6 +79,13 @@ service cloud.firestore {
         message.sender == request.auth.uid && message.text is string &&
         message.text.size() <= 1000 && message.text.matches('(?s).*[^\\s].*') &&
         message.createdAt == request.time;
+    }
+
+    function validChatRead(reader) {
+      let value = request.resource.data;
+      return reader == request.auth.uid && value.keys().hasOnly(['through']) &&
+        value.through is timestamp && value.through <= request.time &&
+        (resource == null || value.through >= resource.data.through);
     }
 
     function textWithin(value, limit) {

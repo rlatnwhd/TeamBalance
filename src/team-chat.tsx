@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { Avatar, Button, Icon } from './ui';
 import { dateTimeLabel, displayName, errorMessage, membersOf, type ChatMessage, type Room, type Store, type Team, type User } from './model';
 
@@ -7,11 +7,13 @@ export function TeamChat({room,team,user,store}: {room:Room;team:Team;user:User;
   const [peer,setPeer] = useState('');
   const [mobile,setMobile] = useState(()=>window.matchMedia('(max-width: 680px)').matches);
   const [opened,setOpened] = useState(false);
+  const [height,setHeight] = useState(0);
+  const [resizing,setResizing] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const recipient = peers.find(member=>member.id===peer);
   useEffect(()=>{
     const query = window.matchMedia('(max-width: 680px)');
-    const change = ()=>{setMobile(query.matches);setOpened(false);};
+    const change = ()=>{setMobile(query.matches);setOpened(false);setHeight(0);};
     query.addEventListener('change',change);
     return ()=>query.removeEventListener('change',change);
   },[]);
@@ -21,11 +23,15 @@ export function TeamChat({room,team,user,store}: {room:Room;team:Team;user:User;
     panel.showModal();
     return ()=>panel.close();
   },[mobile,opened]);
+  const style = height ? {'--chat-height':height+'dvh'} as CSSProperties : undefined;
 
   const content = (!mobile || opened) && <>
     <header className="chat-head"><Icon name="chat" /><h2 id="team-chat-title">팀 채팅</h2>
+      <Button onClick={()=>setResizing(value=>!value)} aria-expanded={resizing}>크기 조절</Button>
       {mobile && <Button variant="icon" icon="close" aria-label="채팅 닫기" onClick={()=>setOpened(false)} />}
     </header>
+    {resizing && <label className="chat-size">채팅창 높이 <input type="range" min={mobile ? 42 : 20} max={mobile ? 95 : 70}
+      value={height || (mobile ? 72 : 29)} onChange={event=>setHeight(Number(event.currentTarget.value))} /></label>}
     <div className="chat-channels">
       <Button variant={recipient ? undefined : 'primary'} icon="users" aria-pressed={!recipient} onClick={()=>setPeer('')}>팀 전체</Button>
       <select aria-label="1:1 채팅 팀원" value={recipient?.id ?? ''} disabled={!peers.length} onChange={event=>setPeer(event.target.value)}>
@@ -38,10 +44,10 @@ export function TeamChat({room,team,user,store}: {room:Room;team:Team;user:User;
 
   return mobile ? <>
     <Button className="chat-launcher" variant="primary" icon="chat" aria-haspopup="dialog" onClick={()=>setOpened(true)}>채팅</Button>
-    {opened && <dialog ref={dialog} className="chat-dialog" aria-labelledby="team-chat-title" onCancel={event=>{event.preventDefault();setOpened(false);}}>
+    {opened && <dialog ref={dialog} style={style} className="chat-dialog" aria-labelledby="team-chat-title" onCancel={event=>{event.preventDefault();setOpened(false);}}>
       {content}
     </dialog>}
-  </> : <section className="panel team-chat" aria-labelledby="team-chat-title">{content}</section>;
+  </> : <section className="panel team-chat" style={style} aria-labelledby="team-chat-title">{content}</section>;
 }
 
 function Conversation({room,team,user,store,peer}: {room:Room;team:Team;user:User;store:Store;peer?:string}) {
@@ -51,47 +57,85 @@ function Conversation({room,team,user,store,peer}: {room:Room;team:Team;user:Use
   const [sendError,setSendError] = useState('');
   const [text,setText] = useState('');
   const [sending,setSending] = useState(false);
+  const [reads,setReads] = useState<Record<string,number>>({});
+  const [visible,setVisible] = useState(false);
   const list = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLInputElement>(null);
   const code = room.code;
   const teamId = team.id;
   useEffect(()=>store.watchChat({code,team:teamId,peer},(items,error)=>{
     setMessages(items);setFailure(error ?? '');setLoaded(true);
   }),[store,code,teamId,peer]);
+  useEffect(()=>store.watchChatReads({code,team:teamId,peer},setReads),[store,code,teamId,peer]);
+  useEffect(()=>{
+    if (!list.current) return;
+    const observer = new IntersectionObserver(([entry])=>setVisible(entry.intersectionRatio>=.35),{threshold:.35});
+    observer.observe(list.current);
+    return ()=>observer.disconnect();
+  },[]);
   useEffect(()=>{
     if (list.current) list.current.scrollTop = list.current.scrollHeight;
   },[messages]);
+  const latest = [...messages].reverse().find(message=>!message.pending && message.sender!==user.id)?.createdAt ?? 0;
+  const myRead = reads[user.id] ?? 0;
+  useEffect(()=>{
+    if (store.demo || failure || !visible || latest<=myRead) return;
+    let pending = false;
+    const mark = ()=>{
+      if (document.hidden || !document.hasFocus() || pending) return;
+      pending = true;
+      void store.markChatRead({code,team:teamId,peer},latest).catch(()=>{}).finally(()=>{pending=false;});
+    };
+    mark();
+    window.addEventListener('focus',mark);
+    document.addEventListener('visibilitychange',mark);
+    return ()=>{window.removeEventListener('focus',mark);document.removeEventListener('visibilitychange',mark);};
+  },[store,failure,visible,latest,myRead,code,teamId,peer]);
+  const recipients = peer ? [peer] : membersOf(room,team).filter(member=>member.id!==user.id).map(member=>member.id);
+  function sameGroup(message: ChatMessage, other?: ChatMessage) {
+    return other?.sender===message.sender && Math.floor(other.createdAt/60000)===Math.floor(message.createdAt/60000);
+  }
 
   async function send(event: FormEvent) {
     event.preventDefault();
     if (!text.trim() || sending || failure) return;
     setSending(true);
     setSendError('');
+    const draft = text;
+    setText('');
+    input.current?.focus();
     try {
-      await store.sendChat({code,team:teamId,peer},text.trim());
-      setText('');
-    } catch (error) {setSendError(errorMessage(error));}
+      await store.sendChat({code,team:teamId,peer},draft.trim());
+    } catch (error) {
+      setText(current=>current || draft);
+      setSendError(errorMessage(error));
+    }
     finally {setSending(false);}
   }
   return <>
     <div className="chat-messages" ref={list} role="log" aria-label={peer ? '1:1 대화 메시지' : '팀 전체 대화 메시지'}>
       {failure ? <p className="form-error">{failure}</p> : !loaded ? <p className="chat-empty">대화를 불러오는 중이에요.</p>
         : !messages.length && <p className="chat-empty">아직 메시지가 없어요.</p>}
-      {messages.map(message=>{
+      {messages.map((message,index)=>{
         const mine = message.sender===user.id;
         const sender = mine ? user : room.members.find(member=>member.id===message.sender);
         const name = sender ? displayName(sender) : '이전 팀원';
-        return <article key={message.id} className="chat-message" data-mine={mine}>
-          {!mine && <Avatar name={name} image={sender?.avatar} />}
-          <div><strong>{mine ? '나' : name}</strong><div className="chat-bubble">{message.text}</div>
-            <time dateTime={new Date(message.createdAt).toISOString()}>{dateTimeLabel(message.createdAt)}</time>
+        const grouped = sameGroup(message,messages[index-1]);
+        const showTime = !sameGroup(message,messages[index+1]);
+        const unread = mine ? recipients.filter(id=>(reads[id] ?? 0)<message.createdAt).length : 0;
+        return <article key={message.id} className="chat-message" data-mine={mine} data-grouped={grouped}>
+          {!mine && !grouped && <Avatar name={name} image={sender?.avatar} />}
+          <div>{!grouped && <strong>{mine ? '나' : name}</strong>}
+            <div className="chat-bubble-row">{unread>0 && <span className="chat-unread" aria-label={'안 읽은 사람 '+unread+'명'}>{unread}</span>}<div className="chat-bubble">{message.text}</div></div>
+            {showTime && <time dateTime={new Date(message.createdAt).toISOString()}>{dateTimeLabel(message.createdAt)}</time>}
           </div>
         </article>;
       })}
     </div>
     <form className="chat-compose" onSubmit={send}>
       {sendError && <p className="form-error" role="alert">{sendError}</p>}
-      <div><input aria-label="채팅 메시지" placeholder="메시지를 입력하세요" maxLength={1000} value={text}
-        onChange={event=>setText(event.target.value)} disabled={sending || !!failure} />
+      <div><input ref={input} aria-label="채팅 메시지" placeholder="메시지를 입력하세요" maxLength={1000} value={text}
+        onChange={event=>setText(event.target.value)} disabled={!!failure} />
         <Button variant="primary" type="submit" disabled={!text.trim() || sending || !!failure}>보내기</Button></div>
     </form>
   </>;

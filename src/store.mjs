@@ -13,11 +13,11 @@ const demoCode = 'TBWORK2626';
 const demoProfilesKey = 'teambalance:profiles:v1';
 const chatKey = 'teambalance:chat:';
 
-function chatPath(uid,{code,team,peer}) {
+function chatPath(uid,{code,team,peer},collection='messages') {
   const base = ['rooms',code,'teams',team];
-  if (!peer) return [...base,'messages'];
+  if (!peer) return [...base,collection];
   const [first,second] = [uid,peer].sort();
-  return [...base,'direct',first,'peers',second,'messages'];
+  return [...base,'direct',first,'peers',second,collection];
 }
 
 function seed() {
@@ -70,6 +70,12 @@ function localStore() {
   window.addEventListener('storage', event => { if (event.key === demoKey) emit(); });
   return {
     demo:true,
+    watchChatReads(channel,listener) {
+      demoChatKey(channel);
+      listener({});
+      return ()=>{};
+    },
+    async markChatRead() {},
     watchChat(channel,listener) {
       const key = demoChatKey(channel);
       const read = ()=>listener(JSON.parse(localStorage.getItem(key) ?? '[]'));
@@ -209,12 +215,25 @@ async function firebaseStore() {
       const uid = identity.currentUser?.uid;
       if (!uid) { listener([],'로그인한 뒤 채팅을 이용해 주세요.'); return ()=>{}; }
       const messages = fs.collection(db,...chatPath(uid,channel));
-      return fs.onSnapshot(fs.query(messages,fs.orderBy('createdAt','desc'),fs.limit(50)),snapshot=>{
+      return fs.onSnapshot(fs.query(messages,fs.orderBy('createdAt','desc'),fs.limit(50)),{includeMetadataChanges:true},snapshot=>{
         listener(snapshot.docs.map(doc=>{
           const {sender,text,createdAt} = doc.data({serverTimestamps:'estimate'});
-          return {id:doc.id,sender,text,createdAt:createdAt?.toMillis() ?? Date.now()};
+          return {id:doc.id,sender,text,createdAt:Math.floor(createdAt?.toMillis() ?? Date.now()),pending:doc.metadata.hasPendingWrites};
         }).reverse());
       },()=>listener([],'채팅을 불러오지 못했어요. 팀 소속을 확인해 주세요.'));
+    },
+    watchChatReads(channel,listener) {
+      const uid = identity.currentUser?.uid;
+      if (!uid) return ()=>{};
+      return fs.onSnapshot(fs.collection(db,...chatPath(uid,channel,'reads')),snapshot=>{
+        listener(Object.fromEntries(snapshot.docs.map(doc=>[doc.id,doc.data().through.toMillis()])));
+      },()=>listener({}));
+    },
+    async markChatRead(channel,through) {
+      const uid = identity.currentUser?.uid;
+      if (!uid) return;
+      const reference = fs.doc(db,...chatPath(uid,channel,'reads'),uid);
+      await fs.setDoc(reference,{through:fs.Timestamp.fromMillis(through)});
     },
     async sendChat(channel,text) {
       const uid = identity.currentUser?.uid;
