@@ -290,6 +290,7 @@ async function firebaseStore() {
             await auth.sendEmailVerification(account);
             throw new Error('인증 메일을 보냈어요. 이메일을 확인한 뒤 회원가입을 다시 진행하세요.');
           }
+          if (data.role==='professor') await account.getIdToken(true);
           const profileData = {...registration,id:account.uid,role:data.role,email:account.email};
           record = await fs.runTransaction(db,async transaction=>{
             if ((await transaction.get(reference)).exists()) throw new SignupEmailError('이미 가입한 이메일이에요. 로그인 화면에서 접속하세요.');
@@ -317,7 +318,7 @@ async function firebaseStore() {
           'auth/unauthorized-domain':'이 주소가 Firebase의 승인된 도메인에 등록되어 있어야 해요.',
           'auth/operation-not-allowed':'Firebase에서 이 로그인 제공자를 활성화하세요.',
           'permission-denied':data.role==='professor'
-            ? '교수 이메일이 승인되어 있는지와 Firestore 규칙이 적용됐는지 확인하세요.'
+            ? '교수 계정 등록에 실패했어요. 이메일 인증을 마친 뒤 다시 시도해 주세요.'
             : 'Firestore 가입 규칙이 배포되었는지 확인하세요.'
         };
         throw messages[error.code] ? new Error(messages[error.code]) : error;

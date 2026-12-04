@@ -20,8 +20,7 @@ service cloud.firestore {
         request.resource.data.schoolId is string &&
         request.resource.data.schoolId.matches('^[A-Za-z0-9-]{3,32}$') &&
         (request.resource.data.role == 'student' ||
-          (request.resource.data.role == 'professor' && request.auth.token.email_verified == true &&
-            get(/databases/$(database)/documents/professorInvites/$(request.auth.token.email)).data.approved == true));
+          (request.resource.data.role == 'professor' && request.auth.token.email_verified == true));
       match /rooms/{code} {
         allow read: if request.auth != null && request.auth.uid == uid;
         allow create, update: if isRoomWriter() && request.resource.data.code == code;
