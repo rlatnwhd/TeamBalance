@@ -20,6 +20,8 @@ export interface Task {
   status: Status;
   createdBy?: string;
   creatorName?: string;
+  groupId?: string;
+  files?: SharedFile[];
   submission?: { text: string; body?: string; submittedAt: number; submittedBy?: string; updatedAt?: number; attachments?: {id:string; inline:boolean; key?:string}[] };
 }
 export interface Team { id: string; name: string; tasks: Task[]; draft: Task[] | null; files?: SharedFile[] }

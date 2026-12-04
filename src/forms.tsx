@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { modes } from '../functions/domain.mjs';
+import { matchingTaskCopies, maxSharedFileBytes, maxSubmissionFiles, modes } from '../functions/domain.mjs';
 import { Button, Field, Progress } from './ui';
 import { Due, type ModalKind } from './workspace';
 import { validateForm } from './form-validation';
 import { encodeFile, RichSubmissionText, SubmissionAttachment, SubmissionEditor, SubmissionText, type CaptureFiles, type PendingAttachment } from './submission';
-import { dateLabel, dateTimeLabel, displayName, errorMessage, memberName, membersOf, taskCreator, type Room, type Store, type Task, type Team, type User } from './model';
+import { dateLabel, dateTimeLabel, displayName, errorMessage, memberName, membersOf, taskCreator, type Room, type SharedFile, type Store, type Task, type Team, type User } from './model';
 
 function AssignmentFields({room, report}: {room?: Room; report: (value: string)=>void}) {
   const [assignment,setAssignment] = useState(room?.assignment ?? '');
@@ -60,7 +60,7 @@ function DraftFields({room,team,demo}: {room: Room; team: Team; demo: boolean}) 
   </>;
 }
 
-export interface DialogState { kind: ModalKind; room?: Room; team?: Team; task?: Task }
+export interface DialogState { kind: ModalKind; room?: Room; team?: Team; task?: Task; file?: SharedFile }
 
 export function RoomDialog({state, user, demo, close, submit, fileCommand}: {
   state: DialogState; user: User; demo: boolean; close: ()=>void;
@@ -73,7 +73,14 @@ export function RoomDialog({state, user, demo, close, submit, fileCommand}: {
   const [attachments,setAttachments] = useState<PendingAttachment[]>([]);
   const [editingSubmission,setEditingSubmission] = useState(false);
   const [taskScope,setTaskScope] = useState('all');
-  const {kind,room,team,task} = state;
+  const [taskFiles,setTaskFiles] = useState<File[]>([]);
+  const [linkMatching,setLinkMatching] = useState(false);
+  const {kind,room,team,task,file} = state;
+  const canLinkMatches = !!(room?.teacher && task && !task.groupId && task.createdBy===user.id && matchingTaskCopies(room,task).length>1);
+  const bulkTask = !!task?.groupId || linkMatching;
+  const matchingOption = canLinkMatches && <Field label="모든 팀의 동일한 업무에 적용">
+    <input type="checkbox" checked={linkMatching} onChange={event=>setLinkMatching(event.target.checked)} />
+  </Field>;
   const professor = user.role==='professor';
   const mayEditSubmission = !!task?.submission && (task.submission.submittedBy || task.assignee)===user.id;
   const canSubmitTask = kind==='submitTask' && !!task && (task.submission ? mayEditSubmission && editingSubmission :
@@ -143,12 +150,29 @@ export function RoomDialog({state, user, demo, close, submit, fileCommand}: {
       title = task ? '업무 수정' : '업무 추가';
       content = <><input type="hidden" name="id" value={task?.id ?? ''} /><Field label="업무명"><input name="title" required maxLength={100} defaultValue={task?.title} /></Field>
         <Field label="완료 조건"><textarea name="details" maxLength={300} defaultValue={task?.details} /></Field>
+        {matchingOption}
+        {task && bulkTask && <><input type="hidden" name="scope" value="matching" /><p className="muted">같은 업무를 받은 모든 팀에 수정 사항이 적용돼요. 팀별 제출 내용은 유지돼요.</p></>}
         {room?.teacher && !task && <Field label="대상 팀"><select name="scope" value={taskScope} onChange={event=>setTaskScope(event.target.value)}>
           <option value="all">전체 팀</option><option value="team">{team?.name}</option>
         </select></Field>}
         {room?.teacher && !task && taskScope==='all' && <p className="muted">모든 팀에 같은 업무를 등록하고 팀별로 제출을 받아요.</p>}
-        <div className="fields">{(!room?.teacher || task || taskScope==='team') && <Field label="담당자">{task?.submission && <input type="hidden" name="assignee" value={task.assignee} />}<select name={task?.submission ? undefined : 'assignee'} disabled={!!task?.submission} defaultValue={task?.assignee ?? ''}><AssigneeOptions room={room} team={team} unassigned /></select></Field>}
-          <Field label="예상 시간"><input name="hours" type="number" min=".5" max="80" step=".5" required defaultValue={task?.hours ?? 1} /></Field></div></>;
+        <div className="fields">{!bulkTask && (!room?.teacher || task || taskScope==='team') && <Field label="담당자">{task?.submission && <input type="hidden" name="assignee" value={task.assignee} />}<select name={task?.submission ? undefined : 'assignee'} disabled={!!task?.submission} defaultValue={task?.assignee ?? ''}><AssigneeOptions room={room} team={team} unassigned /></select></Field>}
+          <Field label="예상 시간"><input name="hours" type="number" min=".5" max="80" step=".5" required defaultValue={task?.hours ?? 1} /></Field></div>
+        <Field label="업무 안내 파일 첨부"><input type="file" multiple disabled={pending} onChange={event=>{
+          const selected = [...(event.currentTarget.files ?? [])];
+          event.currentTarget.value = '';
+          if ((task?.files?.length ?? 0)+taskFiles.length+selected.length>maxSubmissionFiles ||
+              selected.some(file=>!file.size || file.size>maxSharedFileBytes)) {
+            setFailure('업무 하나에 파일을 최대 3개, 각각 600KB까지 첨부할 수 있어요.');
+            return;
+          }
+          setFailure('');
+          setTaskFiles([...taskFiles,...selected]);
+        }} /></Field>
+        {!!taskFiles.length && <ul className="submission-attachments">{taskFiles.map((file,index)=><li key={index}>
+          <span>{file.name}</span><Button disabled={pending} onClick={()=>setTaskFiles(taskFiles.filter((_,position)=>position!==index))}>제거</Button>
+        </li>)}</ul>}
+      </>;
       break;
     case 'submitTask':
       title = task?.title ?? '업무 상세';
@@ -160,6 +184,9 @@ export function RoomDialog({state, user, demo, close, submit, fileCommand}: {
           <span>마감 <b>{dateLabel(task.due)}</b></span>
         </div>
         {task.details && <section className="task-detail-section"><h3>업무 안내</h3><p>{task.details}</p></section>}
+        {!!task.files?.length && <section className="task-detail-section"><h3>업무 안내 파일</h3><ul className="submission-attachments">
+          {task.files.map(file=><SubmissionAttachment key={file.id} file={file} inline={false} command={fileCommand} />)}
+        </ul></section>}
         {task.submission && !editingSubmission ? <section className="task-detail-section submission-result">
           <div className="submission-result-head">
             <div><h3>제출 내용</h3>
@@ -190,8 +217,19 @@ export function RoomDialog({state, user, demo, close, submit, fileCommand}: {
       title = '업무를 삭제할까요?'; label = '삭제';
       content = <>
         <input type="hidden" name="id" value={task?.id ?? ''} />
+        {matchingOption}
+        {bulkTask && <input type="hidden" name="scope" value="matching" />}
         <p className="file-delete-name"><strong>{task?.title}</strong></p>
-        <p className="muted">삭제한 업무는 되돌릴 수 없어요. 제출한 내용이 있으면 함께 삭제돼요.</p>
+        <p className="muted">{bulkTask ? '같은 업무를 받은 모든 팀에서 업무와 제출 내용이 삭제돼요.' : '삭제한 업무는 되돌릴 수 없어요. 제출한 내용이 있으면 함께 삭제돼요.'}</p>
+      </>;
+      break;
+    case 'removeTaskFile':
+      title = '업무 첨부 파일을 삭제할까요?'; label = '삭제';
+      content = <>
+        <input type="hidden" name="id" value={task?.id ?? ''} />
+        <input type="hidden" name="file" value={file?.id ?? ''} />
+        <p className="file-delete-name"><strong>{file?.name}</strong></p>
+        {task?.groupId && <p className="muted">같은 업무를 받은 모든 팀에서 파일이 삭제돼요.</p>}
       </>;
       break;
     case 'draft':
@@ -204,6 +242,7 @@ export function RoomDialog({state, user, demo, close, submit, fileCommand}: {
     setPending(true);
     try {
       if (action==='submitTask') data.attachments = await Promise.all(attachments.map(async({file,inline,key})=>({...await encodeFile(file),inline,key})));
+      if (action==='task') data.attachments = await Promise.all(taskFiles.map(encodeFile));
       await submit(action,data);
     }
     catch (error) { setFailure(errorMessage(error)); }
@@ -233,11 +272,11 @@ export function RoomDialog({state, user, demo, close, submit, fileCommand}: {
       {content}{failure && <p className="form-error" role="alert">{failure}</p>}
       <div className="dialog-foot">
         {kind==='draft' && <Button disabled={pending} onClick={()=>void perform('discard',{})}>초안 삭제</Button>}
-        {kind==='deleteTask' && <Button autoFocus disabled={pending} onClick={close}>취소</Button>}
+        {(kind==='deleteTask' || kind==='removeTaskFile') && <Button autoFocus disabled={pending} onClick={close}>취소</Button>}
         {kind==='submitTask' && editingSubmission && <Button disabled={pending} onClick={()=>{
           setAttachments([]); setFailure(''); setEditingSubmission(false);
         }}>취소</Button>}
-        <Button type="submit" variant="primary" className={kind==='deleteTask' ? 'delete-confirm' : undefined} disabled={pending}>{label}</Button>
+        <Button type="submit" variant="primary" className={kind==='deleteTask' || kind==='removeTaskFile' ? 'delete-confirm' : undefined} disabled={pending}>{label}</Button>
       </div>
     </form>}
   </dialog>;

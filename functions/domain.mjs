@@ -13,6 +13,28 @@ export const maxSharedFileBytes = 600 * 1024;
 export const maxSharedFiles = 12;
 export const maxSubmissionFiles = 3;
 
+export function matchingTaskCopies(room, task) {
+  if (task.groupId) return room.teams.flatMap(team=>team.tasks.filter(entry=>entry.groupId===task.groupId));
+  if (!task.createdBy || task.assignee || room.teams.length<2) return [];
+  const candidates = room.teams.map(team=>team.tasks.filter(entry=>!entry.groupId && !entry.assignee &&
+    ['title','details','hours','due','createdBy'].every(key=>entry[key]===task[key])));
+  return candidates.every(entries=>entries.length===1) ? candidates.flat() : [];
+}
+
+export function taskFileIds(room) {
+  return new Set(room.teams.flatMap(team=>team.tasks.flatMap(task=>(task.files ?? []).map(file=>file.id))));
+}
+
+function addTaskFiles(task, files, uid) {
+  const previous = task.files ?? [];
+  check(previous.length+files.length<=maxSubmissionFiles,'업무에 파일을 최대 3개까지 첨부할 수 있어요.');
+  if (files.length) task.files = [...previous,...files.map(file=>{
+    const name = clean(file.name,160);
+    check(name,'업무 첨부 파일의 이름을 확인해 주세요.');
+    return {id:file.file,name,size:file.size,uploader:uid,createdAt:file.createdAt};
+  })];
+}
+
 export function prepareSharedFiles(inputs) {
   check(Array.isArray(inputs) && inputs.length <= maxSubmissionFiles, '파일은 한 번에 최대 3개까지 첨부할 수 있어요.');
   return inputs.map(({name,size,content,inline,key})=>{
@@ -144,9 +166,13 @@ export function updateRoom(room, user, action, data) {
   } else if (action === 'task' && data.scope === 'all') {
     check(teacher && !data.id, '담당 교수만 전체 팀에 새 업무를 등록할 수 있어요.');
     check(room.teams.every(team=>team.tasks.length<40), '업무가 40개인 팀이 있어요. 해당 팀의 업무를 정리한 뒤 다시 시도해 주세요.');
+    check(taskFileIds(room).size+(data.attachments?.length ?? 0)<=100,'수업방의 업무 첨부 파일은 최대 100개까지 보관할 수 있어요.');
+    const groupId = crypto.randomUUID();
     for (const team of room.teams) {
       const [entry] = validateTasks([{...data,assignee:''}],room,team.id,true);
-      team.tasks.push({...entry,createdBy:user.id,creatorName:user.name});
+      const task = {...entry,groupId,createdBy:user.id,creatorName:user.name};
+      addTaskFiles(task,data.attachments ?? [],user.id);
+      team.tasks.push(task);
     }
   } else if (action === 'assign' || action === 'choose' || action === 'shuffle') {
     const move = (member, target) => {
@@ -206,17 +232,38 @@ export function updateRoom(room, user, action, data) {
       return;
     }
     check(canPlan(room, user.id, team.id), '팀장이나 교수만 분담을 관리할 수 있어요.');
+    const bulk = (action==='task' || action==='deleteTask' || action==='removeTaskFile') && task &&
+      (task.groupId || data.scope==='matching');
+    let copies = task ? [task] : [];
+    if (bulk) {
+      check(teacher && (task.groupId || task.createdBy===user.id),'전체 팀 업무는 담당 교수만 변경할 수 있어요.');
+      copies = matchingTaskCopies(room,task);
+      check(copies.length>0,'내용이 일치하는 팀별 업무를 찾지 못했어요.');
+    }
     if (action === 'deleteTask') {
       check(task, '이미 삭제되었거나 찾을 수 없는 업무예요.');
-      team.tasks = team.tasks.filter(entry=>entry.id!==task.id);
+      for (const target of bulk ? room.teams : [team]) target.tasks = target.tasks.filter(entry=>!copies.includes(entry));
+    } else if (action === 'removeTaskFile') {
+      check(task?.files?.some(file=>file.id===data.file),'이미 삭제되었거나 찾을 수 없는 첨부 파일이에요.');
+      for (const entry of copies) entry.files = (entry.files ?? []).filter(file=>file.id!==data.file);
     } else if (action === 'task') {
-      const details = validateTasks([{...data}], room, team.id, true)[0];
+      check(taskFileIds(room).size+(data.attachments?.length ?? 0)<=100,'방의 업무 첨부 파일은 최대 100개까지 보관할 수 있어요.');
       check(!data.id || task, '이미 삭제되었거나 찾을 수 없는 업무예요.');
-      check(!task?.submission || task.assignee === details.assignee, '이미 제출된 업무의 담당자는 변경할 수 없어요.');
-      if (task) Object.assign(task, {...details, id:task.id, status:task.status});
+      const details = validateTasks([{...data,...(bulk && {assignee:''})}], room, team.id, true)[0];
+      if (task) {
+        const groupId = bulk ? task.groupId ?? crypto.randomUUID() : undefined;
+        if (!bulk) check(!task.submission || task.assignee === details.assignee,'이미 제출된 업무의 담당자는 변경할 수 없어요.');
+        for (const entry of copies) {
+          if (groupId) Object.assign(entry,{groupId,title:details.title,details:details.details,hours:details.hours});
+          else Object.assign(entry,{...details,id:entry.id,status:entry.status});
+          addTaskFiles(entry,data.attachments ?? [],user.id);
+        }
+      }
       else {
         check(team.tasks.length < 40, '업무는 팀당 40개까지 등록할 수 있어요.');
-        team.tasks.push({...details, createdBy:user.id, creatorName:user.name});
+        const entry = {...details,createdBy:user.id,creatorName:user.name};
+        addTaskFiles(entry,data.attachments ?? [],user.id);
+        team.tasks.push(entry);
       }
     } else if (action === 'confirm') {
       check(team.draft && Array.isArray(data.tasks) && data.tasks.length === team.draft.length &&

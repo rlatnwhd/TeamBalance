@@ -1,7 +1,7 @@
-import { makeRoom, newClassInvite, normalizeCode, prepareSharedFiles, removeRoomMember, roomView, updateRoom, validClassInvite, validCode } from '../functions/domain.mjs';
+import { makeRoom, newClassInvite, normalizeCode, prepareSharedFiles, removeRoomMember, roomView, taskFileIds, updateRoom, validClassInvite, validCode } from '../functions/domain.mjs';
 
 export const roomWriterUid = '__teambalance_room_writer';
-const actions = new Set(['create','join','issueInvite','assignment','profile','policy','assign','choose','shuffle','submitTask','task','deleteTask','confirm','discard','transferLeader','uploadFile','removeFile','downloadFile','memberProfiles']);
+const actions = new Set(['create','join','issueInvite','assignment','profile','policy','assign','choose','shuffle','submitTask','task','deleteTask','removeTaskFile','confirm','discard','transferLeader','uploadFile','removeFile','downloadFile','memberProfiles']);
 
 function encode(value) {
   if (value === null) return {nullValue:null};
@@ -63,12 +63,14 @@ export async function roomCommand(input, uid, verified, database) {
       const records = await database.profiles([...ids]);
       return {status:200,profiles:Object.fromEntries(records.map(record=>[record.name.split('/').at(-1),decodeFields(record.fields)]))};
     }
-    const file = view.teams.find(team=>team.id===data.team)?.files?.find(entry=>entry.id===data.file);
+    const team = view.teams.find(team=>team.id===data.team);
+    const file = team?.files?.find(entry=>entry.id===data.file) ??
+      team?.tasks.flatMap(task=>task.files ?? []).find(entry=>entry.id===data.file);
     const blob = file && await database.read(filePath(code,file.id));
     return blob ? {status:200,content:decodeFields(blob.fields).content} : {status:404,error:'파일을 찾을 수 없어요.'};
   }
   let uploads = [];
-  if (action==='uploadFile' || action==='submitTask') {
+  if (['uploadFile','submitTask','task'].includes(action)) {
     try {
       uploads = prepareSharedFiles(action==='uploadFile' ? [data] : data.attachments ?? []);
     } catch {
@@ -84,9 +86,11 @@ export async function roomCommand(input, uid, verified, database) {
     if (action!=='create' && !previous) return {status:404,error:'이 초대 코드로 참여할 수 있는 방을 찾지 못했어요.'};
     let room;
     let issued;
+    let previousFiles;
     try {
       if (previous) {
         room = decodeFields(previous.fields);
+        if (action==='deleteTask' || action==='removeTaskFile') previousFiles = taskFileIds(room);
         if (action==='join' && room.type==='class' && (!invite || room.invite!==enteredCode)) {
           return {status:404,error:'교수에게 받은 새 수업방 초대 코드를 입력해 주세요.'};
         }
@@ -110,6 +114,10 @@ export async function roomCommand(input, uid, verified, database) {
     if (issued) writes.push(write(database,'classInvites/'+issued,{code:room.code},null));
     for (const file of uploads) writes.push(write(database,filePath(code,file.file),{content:file.content},null));
     if (action==='removeFile') writes.push(remove(database,filePath(code,data.file)));
+    if (previousFiles) {
+      for (const file of taskFileIds(room)) previousFiles.delete(file);
+      for (const file of previousFiles) writes.push(remove(database,filePath(code,file)));
+    }
     if (action==='create' || action==='join') writes.push(write(database,'roomAccess/'+uid,{blocked:false},access));
     if (await database.commit(writes)) return {status:200,code:room.code};
   }
@@ -137,6 +145,7 @@ export async function prepareAccountDeletion(uid,database) {
           } else {
             writes = [remove(database,roomPath,previous),...Array.from(participants,member=>remove(database,'accounts/'+member+'/rooms/'+code))];
             if (room.invite) writes.push(remove(database,'classInvites/'+room.invite));
+            for (const file of taskFileIds(room)) writes.push(remove(database,filePath(code,file)));
             for (const team of room.teams) {
               for (const file of team.files ?? []) writes.push(remove(database,filePath(code,file.id)));
             }

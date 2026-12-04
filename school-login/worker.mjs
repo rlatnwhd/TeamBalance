@@ -186,7 +186,7 @@ export default {
       let input;
       try { input = JSON.parse(raw); } catch { return respond(400,{error:'invalid_request'}); }
       if (workspace) {
-        if (!['uploadFile','submitTask'].includes(input?.action) && raw.length>96000) return respond(400,{error:'invalid_request'});
+        if (!['uploadFile','submitTask','task'].includes(input?.action) && raw.length>96000) return respond(400,{error:'invalid_request'});
         return await handleRoom(request,input,env,respond);
       }
       const school = typeof input?.school==='string' ? input.school.trim() : '';

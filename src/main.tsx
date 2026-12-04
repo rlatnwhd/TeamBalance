@@ -136,7 +136,7 @@ function App() {
     setReadyDraft(undefined);
   }
 
-  const open: Open = (kind,task)=>setModal({kind,room,team,task});
+  const open: Open = (kind,task,file,targetTeam=team)=>setModal({kind,room,team:targetTeam,task,file});
 
   async function command(action: string, data: Record<string,unknown>, targetRoom?: Room, targetTeam?: Team) {
     if (!store) throw new Error('작업실을 연결하는 중이에요.');
@@ -161,6 +161,7 @@ function App() {
       : action==='transferLeader' ? '팀장 권한을 넘겼어요.'
       : action==='submitTask' ? data.edit==='true' ? '제출 내용을 수정했어요.' : '업무를 제출했어요.'
       : action==='deleteTask' ? '업무를 삭제했어요.'
+      : action==='removeTaskFile' ? '업무 첨부 파일을 삭제했어요.'
       : action==='discard' ? '초안을 삭제했어요.' : '변경 사항을 저장했어요.';
     notify(message);
   }

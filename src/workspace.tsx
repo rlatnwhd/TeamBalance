@@ -3,11 +3,12 @@ import { modes } from '../functions/domain.mjs';
 import { Avatar, Brand, Button, Field, Icon, PanelHead, Progress, type IconName } from './ui';
 import { TeamFiles } from './team-files';
 import { TeamChat } from './team-chat';
-import { canManage, completed, completion, dateLabel, displayName, isTeamLeader, memberName, membersOf, taskCreator, type Room, type Store, type Tab, type Task, type Team, type User } from './model';
+import { SubmissionAttachment } from './submission';
+import { canManage, completed, completion, dateLabel, displayName, isTeamLeader, memberName, membersOf, taskCreator, type Room, type SharedFile, type Store, type Tab, type Task, type Team, type User } from './model';
 import './workspace.css';
 
-export type ModalKind = 'create' | 'join' | 'assignment' | 'brief' | 'policy' | 'choose' | 'shuffle' | 'profile' | 'task' | 'draft' | 'transferLeader' | 'submitTask' | 'deleteTask';
-export type Open = (kind: ModalKind, task?: Task) => void;
+export type ModalKind = 'create' | 'join' | 'assignment' | 'brief' | 'policy' | 'choose' | 'shuffle' | 'profile' | 'task' | 'draft' | 'transferLeader' | 'submitTask' | 'deleteTask' | 'removeTaskFile';
+export type Open = (kind: ModalKind, task?: Task, file?: SharedFile, targetTeam?: Team) => void;
 
 const navigation: {tab: Tab; label: string; icon: IconName}[] = [
   {tab:'overview', label:'개요', icon:'home'},
@@ -113,11 +114,20 @@ function TeamTable({room, open, showTeam, showMembers}: {room: Room; open:Open; 
     </table></div></section>;
 }
 
-function Recent({room, onOpen}: {room: Room; onOpen: () => void}) {
-  const tasks = room.teams.flatMap(team=>team.tasks.filter(task=>task.status!=='완료').slice(0,2).map(task=>({task,team:team.name}))).slice(0,5);
+function Recent({room, open, onOpen}: {room: Room; open:Open; onOpen: () => void}) {
+  const displayed = new Set<string>();
+  const tasks = room.teams.flatMap(team=>team.tasks.filter(task=>task.status!=='완료').map(task=>({task,team})))
+    .filter(({task})=>{
+      if (!task.groupId) return true;
+      if (displayed.has(task.groupId)) return false;
+      displayed.add(task.groupId);
+      return true;
+    }).slice(0,5);
   return <section className="panel wide"><PanelHead title="남은 업무" actions={<Button icon="board" onClick={onOpen}>진행판 열기</Button>} />
-    {tasks.length ? <div className="table-scroll"><table><thead><tr>{['업무','팀','담당','상태'].map(label=><th scope="col" key={label}>{label}</th>)}</tr></thead>
-      <tbody>{tasks.map(({task, team})=><tr key={task.id}><td><strong>{task.title}</strong></td><td>{team}</td><td>{memberName(room,task.assignee)}</td><td><span className="tag" data-status="할 일">할 일</span></td></tr>)}</tbody>
+    {tasks.length ? <div className="table-scroll"><table><thead><tr>{['업무','팀','담당','상태','관리'].map(label=><th scope="col" key={label}>{label}</th>)}</tr></thead>
+      <tbody>{tasks.map(({task, team})=><tr key={task.id}><td><strong>{task.title}</strong></td><td>{task.groupId ? '전체 팀' : team.name}</td><td>{task.assignee ? memberName(room,task.assignee) : '전체'}</td><td><span className="tag" data-status="할 일">할 일</span></td>
+        <td><div className="actions"><Button icon="edit" aria-label={task.title+' 수정'} onClick={()=>open('task',task,undefined,team)}>수정</Button>
+          <Button className="danger-outline" aria-label={task.title+' 삭제'} onClick={()=>open('deleteTask',task,undefined,team)}>삭제</Button></div></td></tr>)}</tbody>
     </table></div> : <div className="empty">남은 업무가 없어요.</div>}
   </section>;
 }
@@ -154,19 +164,25 @@ export function Board({room, team, user, open, demo, generating, selectTeam, gen
           const creator = taskCreator(room,task);
           const assignee = members.find(member=>member.id===task.assignee);
           const canSubmit = !task.submission && room.self?.team===team.id && (!task.assignee || task.assignee===user.id);
+          const canEditTask = manage && (!task.groupId || room.teacher);
           return <article className="task" key={task.id}>
             <h4><button className="task-title-button" type="button" onClick={()=>open('submitTask',task)}>{task.title}</button></h4>
+            {task.groupId && <span className="task-wide-label">전체 팀 업무</span>}
             {task.details && <p className="muted">{task.details}</p>}
             <div className="task-people">
               <div className="task-person"><Avatar name={displayName(creator)} image={creator.avatar} /><span><small>만든 사람</small><b>{displayName(creator)}</b></span></div>
               <div className="task-person">{assignee ? <Avatar name={displayName(assignee)} image={assignee.avatar} /> : <span className="avatar task-group-icon"><Icon name="users" /></span>}<span><small>담당자</small><b>{assignee ? displayName(assignee) : '전체'}</b></span></div>
             </div>
             <p className="task-foot"><Icon name="calendar" />{task.hours}시간{task.due && ' · 마감 '+dateLabel(task.due)}</p>
+            {!!task.files?.length && <ul className="submission-attachments task-attachments" aria-label="업무 첨부 파일">
+              {task.files.map(file=><SubmissionAttachment key={file.id} file={file} inline={false} command={fileCommand}
+                remove={canEditTask ? ()=>open('removeTaskFile',task,file) : undefined} />)}
+            </ul>}
             <div className="actions task-actions">
               <Button variant={canSubmit ? 'primary' : undefined} onClick={()=>open('submitTask',task)}>
                 {task.submission ? '제출 내용 보기' : canSubmit ? '업무 열기 · 제출' : '업무 보기'}
               </Button>
-              {manage && <>
+              {canEditTask && <>
                 <Button icon="edit" onClick={()=>open('task',task)}>업무 수정</Button>
                 <Button className="danger-outline" aria-label={task.title+' 업무 삭제'} onClick={()=>open('deleteTask',task)}>삭제</Button>
               </>}
@@ -182,7 +198,7 @@ export function Board({room, team, user, open, demo, generating, selectTeam, gen
 export function Overview({board, store, showTeam, go}: {board: BoardProps; store:Store; showTeam: (id: string)=>void; go: (tab: Tab)=>void}) {
   const {room, team, open, user} = board;
   return <><Stats room={room} team={room.teacher ? undefined : team} /><div className="grid">
-    {room.teacher ? <div className="main-stack"><TeamTable room={room} open={open} showTeam={showTeam} showMembers={()=>go('members')} /><Recent room={room} onOpen={()=>go('board')} /></div> : <Board key={team?.id} {...board} />}
+    {room.teacher ? <div className="main-stack"><TeamTable room={room} open={open} showTeam={showTeam} showMembers={()=>go('members')} /><Recent room={room} open={open} onOpen={()=>go('board')} /></div> : <Board key={team?.id} {...board} />}
     <div className="side-stack">
       <Assignment room={room} open={open} />
       {team && room.self?.team===team.id && <TeamChat key={room.code+'/'+team.id} room={room} team={team} user={user} store={store} />}

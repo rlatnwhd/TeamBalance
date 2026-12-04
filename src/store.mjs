@@ -1,7 +1,7 @@
 import { firebaseConfig } from './firebase-config.mjs';
 import { schoolLoginOrigin } from './school-login-config.mjs';
 import { passwordChecks, SignupEmailError } from './registration.mjs';
-import { canPlan, makeRoom, newClassInvite, normalizeCode, prepareSharedFiles, removeRoomMember, roomView, updateRoom, validateTasks } from '../functions/domain.mjs';
+import { canPlan, makeRoom, newClassInvite, normalizeCode, prepareSharedFiles, removeRoomMember, roomView, taskFileIds, updateRoom, validateTasks } from '../functions/domain.mjs';
 
 const demoUsers = {
   professor:{id:'demo-prof',name:'김교수',role:'professor'},
@@ -143,13 +143,16 @@ function localStore() {
           const records = profiles();
           return {code,profiles:Object.fromEntries(view.members.map(member=>[member.id,records[member.id] ?? {}]))};
         }
-        const file = view.teams.find(team=>team.id===data.team)?.files?.find(entry=>entry.id===data.file);
+        const team = view.teams.find(team=>team.id===data.team);
+        const file = team?.files?.find(entry=>entry.id===data.file) ??
+          team?.tasks.flatMap(task=>task.files ?? []).find(entry=>entry.id===data.file);
         if (!file) throw new Error('파일을 찾을 수 없어요.');
         return {code,content:room.fileContents?.[file.id]};
       }
-      const uploads = action==='uploadFile' ? prepareSharedFiles([data]) : action==='submitTask' ? prepareSharedFiles(data.attachments ?? []) : [];
+      const uploads = action==='uploadFile' ? prepareSharedFiles([data]) : action==='submitTask' || action==='task' ? prepareSharedFiles(data.attachments ?? []) : [];
       if (action==='uploadFile') data = {...data,...uploads[0]};
-      if (action==='submitTask') data = {...data,attachments:uploads};
+      if (action==='submitTask' || action==='task') data = {...data,attachments:uploads};
+      const previousFiles = action==='deleteTask' || action==='removeTaskFile' ? taskFileIds(room) : undefined;
       if (action === 'issueInvite') {
         if (room.type!=='class' || room.owner!==user.id) throw new Error('수업을 만든 교수만 초대 코드를 발급할 수 있어요.');
         room.invite ??= newClassInvite();
@@ -170,6 +173,10 @@ function localStore() {
       } else updateRoom(room,user,action,data);
       for (const file of uploads) (room.fileContents ??= {})[file.file] = file.content;
       if (action === 'removeFile' && room.fileContents) delete room.fileContents[data.file];
+      if (previousFiles && room.fileContents) {
+        for (const file of taskFileIds(room)) previousFiles.delete(file);
+        for (const file of previousFiles) delete room.fileContents[file];
+      }
       localStorage.setItem(demoKey, JSON.stringify(all));
       emit();
       return {code:room.code};

@@ -2,7 +2,7 @@ import { initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { defineSecret, defineString } from 'firebase-functions/params';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
-import { canPlan, makeRoom, newClassInvite, normalizeCode, roomView, updateRoom, validClassInvite, validCode, validateTasks } from './domain.mjs';
+import { canPlan, makeRoom, newClassInvite, normalizeCode, roomView, taskFileIds, updateRoom, validClassInvite, validCode, validateTasks } from './domain.mjs';
 
 initializeApp();
 const db = getFirestore();
@@ -33,7 +33,7 @@ async function getUser(req) {
 export const workspace = onCall(location, async req => {
   if (!req.auth) throw new HttpsError('unauthenticated', '로그인이 필요해요.');
   const { action, ...data } = req.data || {};
-  if (['uploadFile','removeFile','downloadFile'].includes(action) || (action==='submitTask' && data.attachments?.length)) {
+  if (['uploadFile','removeFile','downloadFile'].includes(action) || (['submitTask','task'].includes(action) && data.attachments?.length)) {
     throw new HttpsError('failed-precondition', '첨부파일이 있는 작업은 팀 자료실 서버를 이용해 주세요.');
   }
   const user = await getUser(req);
@@ -65,7 +65,14 @@ export const workspace = onCall(location, async req => {
         if (room.invite) return;
         room.invite = newClassInvite();
         tx.create(db.collection('classInvites').doc(room.invite),{code:room.code});
-      } else updateRoom(room, user, action, data);
+      } else {
+        const previousFiles = action==='deleteTask' || action==='removeTaskFile' ? taskFileIds(room) : undefined;
+        updateRoom(room,user,action,data);
+        if (previousFiles) {
+          for (const file of taskFileIds(room)) previousFiles.delete(file);
+          for (const file of previousFiles) tx.delete(ref.collection('files').doc(file));
+        }
+      }
       writeRoom(tx, ref, room);
     });
     return {code};

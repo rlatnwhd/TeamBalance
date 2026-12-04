@@ -242,7 +242,7 @@ export function RichSubmissionText({body,captures,command}: {body:string;capture
   return <div className="submission-rendered" ref={ref} />;
 }
 
-export function SubmissionAttachment({file,inline,command}: {file:SharedFile;inline:boolean;command:Store['command']}) {
+export function SubmissionAttachment({file,inline,command,remove}: {file:SharedFile;inline:boolean;command:Store['command'];remove?:()=>void}) {
   const [image,setImage] = useState('');
   const [error,setError] = useState('');
   useEffect(()=>{
@@ -258,7 +258,8 @@ export function SubmissionAttachment({file,inline,command}: {file:SharedFile;inl
   },[file.id,inline,command]);
   return <li>
     {image ? <img src={image} alt={file.name} /> : <span className="submission-file-label"><Icon name="folder" /><span>{file.name}</span></span>}
-    <Button icon="download" aria-label={file.name+' 다운로드'} onClick={()=>void readSharedFile(command,file).then(bytes=>saveDownload(file,bytes)).catch(reason=>setError(errorMessage(reason)))}>다운로드</Button>
+    <div className="actions"><Button icon="download" aria-label={file.name+' 다운로드'} onClick={()=>void readSharedFile(command,file).then(bytes=>saveDownload(file,bytes)).catch(reason=>setError(errorMessage(reason)))}>다운로드</Button>
+      {remove && <Button className="danger-outline" aria-label={file.name+' 삭제'} onClick={remove}>삭제</Button>}</div>
     {error && <small role="alert">{error}</small>}
   </li>;
 }
