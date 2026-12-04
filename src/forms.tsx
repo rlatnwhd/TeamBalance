@@ -148,18 +148,22 @@ export function RoomDialog({state, user, demo, close, submit, fileCommand}: {
           <span>마감 <b>{dateLabel(task.due)}</b></span>
         </div>
         {task.details && <section className="task-detail-section"><h3>업무 안내</h3><p>{task.details}</p></section>}
-        {task.submission && !editingSubmission ? <section className="task-detail-section">
-          <h3>제출 내용</h3>{task.submission.body
+        {task.submission && !editingSubmission ? <section className="task-detail-section submission-result">
+          <div className="submission-result-head">
+            <div><h3>제출 내용</h3>
+              <small className="muted">{dateTimeLabel(task.submission.submittedAt)} 제출</small>
+              {task.submission.updatedAt && <small className="muted">{dateTimeLabel(task.submission.updatedAt)} 수정</small>}
+            </div>
+            {task.assignee===user.id && <Button icon="edit" onClick={()=>setEditingSubmission(true)}>제출 내용 수정</Button>}
+          </div>
+          <div className="submission-result-body">{task.submission.body
             ? <RichSubmissionText body={task.submission.body} captures={captures} command={fileCommand} />
-            : <SubmissionText text={task.submission.text} />}
+            : task.submission.text && <SubmissionText text={task.submission.text} />}</div>
           <ul className="submission-attachments">{task.submission.attachments?.map(attachment=>{
             if (attachment.inline && attachment.key) return null;
             const file = team?.files?.find(entry=>entry.id===attachment.id);
             return file && <SubmissionAttachment key={file.id} file={file} inline={attachment.inline} command={fileCommand} />;
           })}</ul>
-          <small className="muted">{dateTimeLabel(task.submission.submittedAt)} 제출</small>
-          {task.submission.updatedAt && <small className="muted">{dateTimeLabel(task.submission.updatedAt)} 수정</small>}
-          {task.assignee===user.id && <Button icon="edit" onClick={()=>setEditingSubmission(true)}>제출 내용 수정</Button>}
         </section> : canSubmitTask ? <>
           <input type="hidden" name="id" value={task.id} />
           {editingSubmission && <input type="hidden" name="edit" value="true" />}

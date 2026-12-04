@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { maxSharedFileBytes, maxSubmissionFiles } from '../functions/domain.mjs';
-import { Button } from './ui';
+import { Button, Icon } from './ui';
 import { errorMessage, type SharedFile, type Store } from './model';
 
 export async function encodeFile(file: File) {
@@ -43,6 +43,11 @@ function cleanBody(html: string) {
       const image = document.createElement('img');
       image.dataset.capture = node.dataset.capture;
       image.alt = '캡처 이미지';
+      const width = Number(node.dataset.width);
+      if (Number.isInteger(width) && width>=15 && width<=100) {
+        image.dataset.width = String(width);
+        image.style.width = width+'%';
+      }
       parent.append(image);
       return;
     }
@@ -84,6 +89,12 @@ function captureUrl(bytes: Uint8Array<ArrayBuffer>) {
   return type ? URL.createObjectURL(new Blob([bytes],{type})) : '';
 }
 
+const formatTools = [
+  ['bold','굵게','B'],['italic','기울임','𝑰'],['underline','밑줄','U̲'],['strikeThrough','취소선','S̶'],
+  ['justifyLeft','왼쪽 정렬','왼쪽'],['justifyCenter','가운데 정렬','가운데'],['justifyRight','오른쪽 정렬','오른쪽'],
+  ['insertUnorderedList','글머리 기호','• 글머리'],['insertOrderedList','번호 매기기','1. 번호']
+];
+
 export function SubmissionEditor({attachments, setAttachments, pending, initialText='', initialBody='', retainedCount=0, captures, command}: {
   attachments: PendingAttachment[]; setAttachments: (files: PendingAttachment[]) => void; pending: boolean; initialText?: string; retainedCount?: number;
   initialBody?:string; captures:CaptureFiles; command:Store['command'];
@@ -95,6 +106,14 @@ export function SubmissionEditor({attachments, setAttachments, pending, initialT
   const initial = useRef({initialBody,initialText,captures,command});
   const pendingUrls = useRef<string[]>([]);
   const [error,setError] = useState('');
+  const [activeFormats,setActiveFormats] = useState<string[]>([]);
+  const [selectedImage,setSelectedImage] = useState<HTMLImageElement>();
+  const [imageWidth,setImageWidth] = useState(100);
+  function refreshFormats() {
+    const selection = window.getSelection();
+    if (!editor.current?.contains(selection?.anchorNode ?? null)) return;
+    setActiveFormats(formatTools.filter(([action])=>document.queryCommandState(action)).map(([action])=>action));
+  }
   function sync() {
     const area = editor.current;
     if (area && textField.current && bodyField.current) {
@@ -109,8 +128,25 @@ export function SubmissionEditor({attachments, setAttachments, pending, initialT
     if (!initialValue.initialBody) area.textContent = initialValue.initialText;
     const dispose = initialValue.initialBody ? mountBody(area,initialValue.initialBody,initialValue.captures,initialValue.command) : undefined;
     sync();
-    return ()=>{dispose?.();pendingUrls.current.forEach(url=>URL.revokeObjectURL(url));};
+    document.addEventListener('selectionchange',refreshFormats);
+    return ()=>{dispose?.();document.removeEventListener('selectionchange',refreshFormats);pendingUrls.current.forEach(url=>URL.revokeObjectURL(url));};
   },[]);
+  function selectImage(image?: HTMLImageElement) {
+    selectedImage?.removeAttribute('data-selected');
+    setSelectedImage(image);
+    if (image) {
+      image.dataset.selected = 'true';
+      setImageWidth(Number(image.dataset.width) || Math.min(100,Math.max(15,Math.round(image.offsetWidth / Math.max(1,editor.current?.clientWidth ?? 1)*100))));
+      window.getSelection()?.removeAllRanges();
+    }
+  }
+  function resizeImage(width: number) {
+    if (!selectedImage) return;
+    selectedImage.dataset.width = String(width);
+    selectedImage.style.width = width+'%';
+    setImageWidth(width);
+    sync();
+  }
   function add(files: File[], inline = false) {
     if (pending || !files.length) return;
     if (retainedCount+attachments.length+files.length>maxSubmissionFiles || files.some(file=>file.size===0 || file.size>maxSharedFileBytes)) {
@@ -146,24 +182,31 @@ export function SubmissionEditor({attachments, setAttachments, pending, initialT
     }
     setAttachments([...attachments,...entries]);
   }
-  const tools = [
-    ['bold','굵게','B'],['italic','기울임','𝑰'],['underline','밑줄','U̲'],['strikeThrough','취소선','S̶'],
-    ['justifyLeft','왼쪽 정렬','왼쪽'],['justifyCenter','가운데 정렬','가운데'],['justifyRight','오른쪽 정렬','오른쪽'],
-    ['insertUnorderedList','글머리 기호','• 글머리'],['insertOrderedList','번호 매기기','1. 번호']
-  ];
   return <section className="submission-editor">
     <strong id="submission-label">과제 제출</strong>
     <div className="submission-writing">
       <div className="submission-toolbar" role="group" aria-label="본문 서식">
-        {tools.map(([action,label,glyph])=><Button key={action} disabled={pending} aria-label={label} title={label}
+        {formatTools.map(([action,label,glyph])=><Button key={action} disabled={pending} aria-label={label} title={label}
+          aria-pressed={activeFormats.includes(action)}
           data-format={action} onMouseDown={event=>event.preventDefault()} onClick={()=>{
-            editor.current?.focus();document.execCommand(action);sync();
+            editor.current?.focus();document.execCommand(action);sync();refreshFormats();
           }}>{glyph}</Button>)}
       </div>
+      {selectedImage && <div className="submission-image-controls">
+        <label>사진 너비 <input type="range" min={15} max={100} value={imageWidth} disabled={pending}
+          onChange={event=>resizeImage(Number(event.currentTarget.value))} /></label>
+        <output>{imageWidth}%</output>
+        <Button disabled={pending} onClick={()=>resizeImage(100)}>가득 채우기</Button>
+        <Button variant="text" onClick={()=>selectImage()}>닫기</Button>
+      </div>}
       <input type="hidden" name="text" ref={textField} />
       <input type="hidden" name="body" ref={bodyField} />
       <div ref={editor} className="submission-content" role="textbox" aria-multiline="true" aria-labelledby="submission-label"
-        contentEditable={!pending} data-placeholder="작업 결과를 작성하세요. 캡처는 본문에 붙여넣을 수 있어요." onDrop={event=>event.preventDefault()} onInput={()=>{
+        contentEditable={!pending} data-placeholder="작업 결과를 작성하세요. 캡처는 본문에 붙여넣을 수 있어요."
+        onMouseDown={event=>{if(event.target instanceof HTMLImageElement) event.preventDefault();}}
+        onClick={event=>selectImage(event.target instanceof HTMLImageElement ? event.target : undefined)}
+        onDrop={event=>event.preventDefault()} onInput={()=>{
+          if (selectedImage && !editor.current?.contains(selectedImage)) selectImage();
           sync();
           const retained = attachments.filter(entry=>!entry.inline || !!editor.current?.querySelector('[data-capture="'+entry.key+'"]'));
           if (retained.length!==attachments.length) setAttachments(retained);
@@ -186,7 +229,7 @@ export function SubmissionEditor({attachments, setAttachments, pending, initialT
     </div>
     {error && <p className="form-error" role="alert">{error}</p>}
     {attachments.some(entry=>!entry.inline) && <ul className="submission-attachments">{attachments.filter(entry=>!entry.inline).map(({file,key})=><li key={key}>
-      <span>{file.name}</span><Button variant="text" disabled={pending} aria-label={file.name+' 첨부 취소'} onClick={()=>{
+      <span className="submission-file-label"><Icon name="folder" /><span>{file.name}</span></span><Button className="danger-outline" disabled={pending} aria-label={file.name+' 첨부 취소'} onClick={()=>{
         setError('');setAttachments(attachments.filter(entry=>entry.key!==key));
       }}>제거</Button>
     </li>)}</ul>}
@@ -214,8 +257,8 @@ export function SubmissionAttachment({file,inline,command}: {file:SharedFile;inl
     return ()=>{active=false;if(objectUrl) URL.revokeObjectURL(objectUrl);};
   },[file.id,inline,command]);
   return <li>
-    {image && <img src={image} alt={file.name} />}
-    <Button icon="download" onClick={()=>void readSharedFile(command,file).then(bytes=>saveDownload(file,bytes)).catch(reason=>setError(errorMessage(reason)))}>{file.name}</Button>
+    {image ? <img src={image} alt={file.name} /> : <span className="submission-file-label"><Icon name="folder" /><span>{file.name}</span></span>}
+    <Button icon="download" aria-label={file.name+' 다운로드'} onClick={()=>void readSharedFile(command,file).then(bytes=>saveDownload(file,bytes)).catch(reason=>setError(errorMessage(reason)))}>다운로드</Button>
     {error && <small role="alert">{error}</small>}
   </li>;
 }
