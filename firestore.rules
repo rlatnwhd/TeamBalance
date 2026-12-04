@@ -42,6 +42,14 @@ service cloud.firestore {
         allow get, list: if request.auth != null && inChatTeam(request.auth.uid, code, team);
         allow create, update: if request.auth != null && inChatTeam(request.auth.uid, code, team) && validChatRead(reader);
       }
+      match /teams/{team}/facultyMessages/{message} {
+        allow get, list: if canUseFacultyChat(code, team);
+        allow create: if canUseFacultyChat(code, team) && validChatMessage();
+      }
+      match /teams/{team}/facultyReads/{reader} {
+        allow get, list: if canUseFacultyChat(code, team);
+        allow create, update: if canUseFacultyChat(code, team) && validChatRead(reader);
+      }
       match /teams/{team}/direct/{first}/peers/{second}/messages/{message} {
         allow get, list: if canUseDirectChat(code, team, first, second);
         allow create: if canUseDirectChat(code, team, first, second) && validChatMessage();
@@ -74,6 +82,17 @@ service cloud.firestore {
       return request.auth != null && first != second &&
         (request.auth.uid == first || request.auth.uid == second) &&
         inChatTeam(first, code, team) && inChatTeam(second, code, team);
+    }
+
+    function canUseFacultyChat(code, team) {
+      return request.auth != null && hasFacultyChat(request.auth.uid, code, team);
+    }
+
+    function hasFacultyChat(uid, code, team) {
+      let room = get(/databases/$(database)/documents/accounts/$(uid)/rooms/$(code)).data;
+      return room.type == 'class' &&
+        ((room.teacher == true && request.auth.token.email_verified == true) ||
+          (room.self != null && room.self.team == team));
     }
 
     function validChatMessage() {

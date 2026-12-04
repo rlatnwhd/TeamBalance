@@ -43,17 +43,19 @@ function App() {
   const user = session?.user;
   const selectedRoom = code ? rooms.find(item=>item.code===code) : rooms[0];
   const roomCode = selectedRoom?.code;
+  const classRoom = selectedRoom?.type==='class';
   const userId = user?.id;
   const profileIds = selectedRoom && new Set([
     ...selectedRoom.members.map(member=>member.id),
     ...selectedRoom.teams.flatMap(team=>team.tasks.flatMap(task=>task.createdBy ? [task.createdBy] : []))
   ]);
   const memberKey = profileIds && [...profileIds].sort().join(',');
-  const [sharedProfiles,setSharedProfiles] = useState<{scope:string; profiles:Record<string, Partial<ProfileUpdate>>}>();
+  const [sharedProfiles,setSharedProfiles] = useState<{scope:string; profiles:Record<string, Partial<ProfileUpdate>>; instructorId?:string}>();
   const profileScope = JSON.stringify([userId,roomCode,memberKey]);
   const visibleProfiles = sharedProfiles?.scope===profileScope ? sharedProfiles.profiles : undefined;
   const room = selectedRoom && {
     ...selectedRoom,
+    instructorId:selectedRoom.instructorId ?? (sharedProfiles?.scope===profileScope ? sharedProfiles.instructorId : undefined),
     profiles: {...visibleProfiles,...(user && {[user.id]:{displayName:user.displayName,avatar:user.avatar}})},
     members: selectedRoom.members.map(member=>({
       ...member,
@@ -66,7 +68,7 @@ function App() {
   const teamKey = room && team ? room.code+'/'+team.id : undefined;
 
   useEffect(()=>{
-    if (page!=='workspace' || !store || !userId || !roomCode || !memberKey?.split(',').some(id=>id!==userId)) return;
+    if (page!=='workspace' || !store || !userId || !roomCode || (!classRoom && !memberKey?.split(',').some(id=>id!==userId))) return;
     let active = true;
     let pending = false;
     async function refresh() {
@@ -74,7 +76,7 @@ function App() {
       pending = true;
       try {
         const result = await store.command('memberProfiles',{code:roomCode});
-        if (active) setSharedProfiles({scope:profileScope,profiles:result.profiles ?? {}});
+        if (active) setSharedProfiles({scope:profileScope,profiles:result.profiles ?? {},instructorId:result.instructorId});
       } catch {
         // Existing roster names still work while profile details are unavailable.
       } finally { pending = false; }
@@ -87,7 +89,7 @@ function App() {
       window.removeEventListener('focus',refresh);
       window.clearInterval(timer);
     };
-  },[page,store,userId,roomCode,memberKey,profileScope]);
+  },[page,store,userId,roomCode,classRoom,memberKey,profileScope]);
 
   useEffect(()=>{
     const onHashChange = ()=>{

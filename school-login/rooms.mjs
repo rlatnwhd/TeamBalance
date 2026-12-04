@@ -56,12 +56,11 @@ export async function roomCommand(input, uid, verified, database) {
     const view = room && roomView(room,uid);
     if (!view) return {status:403,error:'이 방에 접근할 수 없어요.'};
     if (action==='memberProfiles') {
-      const creatorVisible = view.teams.some(team=>team.tasks.some(task=>task.createdBy===room.owner));
       const ids = new Set(view.members.map(member=>member.id));
-      if (creatorVisible) ids.add(room.owner);
+      if (view.instructorId) ids.add(view.instructorId);
       ids.delete(uid);
       const records = await database.profiles([...ids]);
-      return {status:200,profiles:Object.fromEntries(records.map(record=>[record.name.split('/').at(-1),decodeFields(record.fields)]))};
+      return {status:200,instructorId:view.instructorId,profiles:Object.fromEntries(records.map(record=>[record.name.split('/').at(-1),decodeFields(record.fields)]))};
     }
     const team = view.teams.find(team=>team.id===data.team);
     const file = team?.files?.find(entry=>entry.id===data.file) ??

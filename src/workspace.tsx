@@ -125,7 +125,7 @@ function Recent({room, open, onOpen}: {room: Room; open:Open; onOpen: () => void
     }).slice(0,5);
   return <section className="panel wide"><PanelHead title="남은 업무" actions={<Button icon="board" onClick={onOpen}>진행판 열기</Button>} />
     {tasks.length ? <div className="table-scroll"><table><thead><tr>{['업무','팀','담당','상태','관리'].map(label=><th scope="col" key={label}>{label}</th>)}</tr></thead>
-      <tbody>{tasks.map(({task, team})=><tr key={task.id}><td><strong>{task.title}</strong></td><td>{task.groupId ? '전체 팀' : team.name}</td><td>{task.assignee ? memberName(room,task.assignee) : '전체'}</td><td><span className="tag" data-status="할 일">할 일</span></td>
+      <tbody>{tasks.map(({task, team})=><tr key={task.id}><td><strong>{task.title}</strong></td><td>{task.groupId ? task.allTeams===false ? room.teams.filter(entry=>entry.tasks.some(item=>item.groupId===task.groupId)).map(entry=>entry.name).join(', ') : '전체 팀' : team.name}</td><td>{task.assignee ? memberName(room,task.assignee) : '전체'}</td><td><span className="tag" data-status="할 일">할 일</span></td>
         <td><div className="actions"><Button icon="edit" aria-label={task.title+' 수정'} onClick={()=>open('task',task,undefined,team)}>수정</Button>
           <Button className="danger-outline" aria-label={task.title+' 삭제'} onClick={()=>open('deleteTask',task,undefined,team)}>삭제</Button></div></td></tr>)}</tbody>
     </table></div> : <div className="empty">남은 업무가 없어요.</div>}
@@ -167,7 +167,7 @@ export function Board({room, team, user, open, demo, generating, selectTeam, gen
           const canEditTask = manage && (!task.groupId || room.teacher);
           return <article className="task" key={task.id}>
             <h4><button className="task-title-button" type="button" onClick={()=>open('submitTask',task)}>{task.title}</button></h4>
-            {task.groupId && <span className="task-wide-label">전체 팀 업무</span>}
+            {task.groupId && <span className="task-wide-label">{task.allTeams===false ? '여러 팀 공통 업무' : '전체 팀 업무'}</span>}
             {task.details && <p className="muted">{task.details}</p>}
             <div className="task-people">
               <div className="task-person"><Avatar name={displayName(creator)} image={creator.avatar} /><span><small>만든 사람</small><b>{displayName(creator)}</b></span></div>
@@ -201,7 +201,7 @@ export function Overview({board, store, showTeam, go}: {board: BoardProps; store
     {room.teacher ? <div className="main-stack"><TeamTable room={room} open={open} showTeam={showTeam} showMembers={()=>go('members')} /><Recent room={room} open={open} onOpen={()=>go('board')} /></div> : <Board key={team?.id} {...board} />}
     <div className="side-stack">
       <Assignment room={room} open={open} />
-      {team && room.self?.team===team.id && <TeamChat key={room.code+'/'+team.id} room={room} team={team} user={user} store={store} />}
+      {team && (room.teacher || room.self?.team===team.id) && <TeamChat key={room.code+'/'+team.id} room={room} team={team} user={user} store={store} />}
       {room.type==='class' && <TeamPolicy room={room} open={open} />}
     </div>
   </div></>;

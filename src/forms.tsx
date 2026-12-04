@@ -73,11 +73,14 @@ export function RoomDialog({state, user, demo, close, submit, fileCommand}: {
   const [attachments,setAttachments] = useState<PendingAttachment[]>([]);
   const [editingSubmission,setEditingSubmission] = useState(false);
   const [taskScope,setTaskScope] = useState('all');
+  const [targetTeams,setTargetTeams] = useState<string[]>(()=>state.team ? [state.team.id] : []);
   const [taskFiles,setTaskFiles] = useState<File[]>([]);
   const [linkMatching,setLinkMatching] = useState(false);
   const {kind,room,team,task,file} = state;
   const canLinkMatches = !!(room?.teacher && task && !task.groupId && task.createdBy===user.id && matchingTaskCopies(room,task).length>1);
   const bulkTask = !!task?.groupId || linkMatching;
+  const targetTeam = !task && room?.teacher && taskScope==='selected' && targetTeams.length===1
+    ? room.teams.find(entry=>entry.id===targetTeams[0]) : team;
   const matchingOption = canLinkMatches && <Field label="모든 팀의 동일한 업무에 적용">
     <input type="checkbox" checked={linkMatching} onChange={event=>setLinkMatching(event.target.checked)} />
   </Field>;
@@ -153,10 +156,15 @@ export function RoomDialog({state, user, demo, close, submit, fileCommand}: {
         {matchingOption}
         {task && bulkTask && <><input type="hidden" name="scope" value="matching" /><p className="muted">같은 업무를 받은 모든 팀에 수정 사항이 적용돼요. 팀별 제출 내용은 유지돼요.</p></>}
         {room?.teacher && !task && <Field label="대상 팀"><select name="scope" value={taskScope} onChange={event=>setTaskScope(event.target.value)}>
-          <option value="all">전체 팀</option><option value="team">{team?.name}</option>
+          <option value="all">전체 팀</option><option value="selected">특정 팀 선택</option>
         </select></Field>}
+        {room?.teacher && !task && taskScope==='selected' && <fieldset className="task-targets">
+          <legend>업무를 전달할 팀</legend>
+          {room.options.map(entry=><label key={entry.id}><input type="checkbox" name="targetTeams" value={entry.id} checked={targetTeams.includes(entry.id)}
+            onChange={event=>setTargetTeams(current=>event.target.checked ? [...current,entry.id] : current.filter(id=>id!==entry.id))} />{entry.name}</label>)}
+        </fieldset>}
         {room?.teacher && !task && taskScope==='all' && <p className="muted">모든 팀에 같은 업무를 등록하고 팀별로 제출을 받아요.</p>}
-        <div className="fields">{!bulkTask && (!room?.teacher || task || taskScope==='team') && <Field label="담당자">{task?.submission && <input type="hidden" name="assignee" value={task.assignee} />}<select name={task?.submission ? undefined : 'assignee'} disabled={!!task?.submission} defaultValue={task?.assignee ?? ''}><AssigneeOptions room={room} team={team} unassigned /></select></Field>}
+        <div className="fields">{!bulkTask && (!room?.teacher || task || (taskScope==='selected' && targetTeams.length===1)) && <Field label="담당자">{task?.submission && <input type="hidden" name="assignee" value={task.assignee} />}<select key={targetTeam?.id} name={task?.submission ? undefined : 'assignee'} disabled={!!task?.submission} defaultValue={task?.assignee ?? ''}><AssigneeOptions room={room} team={targetTeam} unassigned /></select></Field>}
           <Field label="예상 시간"><input name="hours" type="number" min=".5" max="80" step=".5" required defaultValue={task?.hours ?? 1} /></Field></div>
         <Field label="업무 안내 파일 첨부"><input type="file" multiple disabled={pending} onChange={event=>{
           const selected = [...(event.currentTarget.files ?? [])];
@@ -257,6 +265,10 @@ export function RoomDialog({state, user, demo, close, submit, fileCommand}: {
     }
     const fields = new FormData(event.currentTarget);
     const data: Record<string,unknown> = Object.fromEntries(fields);
+    if (kind==='task' && data.scope==='selected') {
+      if (!targetTeams.length) {setFailure('업무를 전달할 팀을 하나 이상 선택해 주세요.');return;}
+      data.targetTeams = targetTeams;
+    }
     if (kind==='submitTask' && !String(data.text ?? '').trim() && !attachments.length && !retainedCount) {
       setFailure('제출 내용을 작성하거나 파일을 첨부해 주세요.');
       return;

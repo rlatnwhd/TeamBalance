@@ -76,6 +76,7 @@ export function roomView(room, uid) {
   return {
     code: room.code, title: room.title, assignment: room.assignment, deadline: room.deadline,
     type: room.type, mode: room.mode, owner, teacher, self: self || null, teams,
+    ...(room.type==='class' && {instructorId:room.owner}),
     ...(teacher && room.invite ? {invite:room.invite} : {}),
     members: members.map(member => ({...member, leader: !!member.team && teamLeader(room, member.team)?.id === member.id})),
     options: room.teams.map(({id,name}) => ({id,name}))
@@ -163,14 +164,21 @@ export function updateRoom(room, user, action, data) {
     room.teamSerial = serial;
     for (const team of removed) if (room.teamLeaders) delete room.teamLeaders[team.id];
     room.mode = data.mode;
-  } else if (action === 'task' && data.scope === 'all') {
-    check(teacher && !data.id, '담당 교수만 전체 팀에 새 업무를 등록할 수 있어요.');
-    check(room.teams.every(team=>team.tasks.length<40), '업무가 40개인 팀이 있어요. 해당 팀의 업무를 정리한 뒤 다시 시도해 주세요.');
+  } else if (action === 'task' && (data.scope === 'all' || data.scope === 'selected')) {
+    check(teacher && !data.id, '담당 교수만 여러 팀에 새 업무를 등록할 수 있어요.');
+    let targets = room.teams;
+    if (data.scope==='selected') {
+      check(Array.isArray(data.targetTeams) && data.targetTeams.length>0,'업무를 전달할 팀을 선택해 주세요.');
+      const ids = new Set(data.targetTeams);
+      targets = room.teams.filter(team=>ids.has(team.id));
+      check(ids.size===targets.length,'이미 삭제된 팀이 있어요. 팀을 다시 선택해 주세요.');
+    }
+    check(targets.every(team=>team.tasks.length<40), '업무가 40개인 팀이 있어요. 해당 팀의 업무를 정리한 뒤 다시 시도해 주세요.');
     check(taskFileIds(room).size+(data.attachments?.length ?? 0)<=100,'수업방의 업무 첨부 파일은 최대 100개까지 보관할 수 있어요.');
-    const groupId = crypto.randomUUID();
-    for (const team of room.teams) {
-      const [entry] = validateTasks([{...data,assignee:''}],room,team.id,true);
-      const task = {...entry,groupId,createdBy:user.id,creatorName:user.name};
+    const group = targets.length>1 ? {groupId:crypto.randomUUID(), allTeams:data.scope==='all' || targets.length===room.teams.length} : {};
+    for (const team of targets) {
+      const [entry] = validateTasks([{...data,assignee:targets.length===1 ? data.assignee : ''}],room,team.id,true);
+      const task = {...entry,...group,createdBy:user.id,creatorName:user.name};
       addTaskFiles(task,data.attachments ?? [],user.id);
       team.tasks.push(task);
     }

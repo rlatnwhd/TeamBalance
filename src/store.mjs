@@ -13,8 +13,9 @@ const demoCode = 'TBWORK2626';
 const demoProfilesKey = 'teambalance:profiles:v1';
 const chatKey = 'teambalance:chat:';
 
-function chatPath(uid,{code,team,peer},collection='messages') {
+function chatPath(uid,{code,team,peer,faculty},collection='messages') {
   const base = ['rooms',code,'teams',team];
+  if (faculty) return [...base,collection==='reads' ? 'facultyReads' : 'facultyMessages'];
   if (!peer) return [...base,collection];
   const [first,second] = [uid,peer].sort();
   return [...base,'direct',first,'peers',second,collection];
@@ -62,7 +63,9 @@ function localStore() {
   function demoChatKey(channel) {
     const room = user && rooms()[channel.code];
     const view = room && roomView(room,user.id);
-    if (!view?.self || view.self.team!==channel.team || (channel.peer && !view.members.some(member=>member.id===channel.peer && member.id!==user.id))) {
+    const facultyTeacher = channel.faculty && view?.teacher && view.teams.some(team=>team.id===channel.team);
+    if (!facultyTeacher && (!view?.self || view.self.team!==channel.team || (channel.faculty && view.type!=='class') ||
+      (channel.peer && !view.members.some(member=>member.id===channel.peer && member.id!==user.id)))) {
       throw new Error('이 대화에 접근할 수 없어요.');
     }
     return chatKey+chatPath(user.id,channel).join('/');
@@ -141,7 +144,7 @@ function localStore() {
         if (!view) throw new Error('이 방에 접근할 수 없어요.');
         if (action === 'memberProfiles') {
           const records = profiles();
-          return {code,profiles:Object.fromEntries(view.members.map(member=>[member.id,records[member.id] ?? {}]))};
+          return {code,instructorId:view.instructorId,profiles:Object.fromEntries(view.members.map(member=>[member.id,records[member.id] ?? {}]))};
         }
         const team = view.teams.find(team=>team.id===data.team);
         const file = team?.files?.find(entry=>entry.id===data.file) ??

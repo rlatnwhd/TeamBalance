@@ -7,7 +7,7 @@ export interface User { id: string; name: string; role: Role; displayName?: stri
 export interface ProfileUpdate { displayName: string; avatar: string }
 export interface Member { id: string; name: string; team: string; hours: number; skills: string; leader?: boolean; displayName?: string; avatar?: string }
 export interface SharedFile { id: string; name: string; size: number; uploader: string; createdAt: number }
-export interface ChatChannel { code: string; team: string; peer?: string }
+export interface ChatChannel { code: string; team: string; peer?: string; faculty?: boolean }
 export interface ChatMessage { id: string; sender: string; text: string; createdAt: number; pending?: boolean }
 export interface Task {
   id: string;
@@ -21,6 +21,7 @@ export interface Task {
   createdBy?: string;
   creatorName?: string;
   groupId?: string;
+  allTeams?: boolean;
   files?: SharedFile[];
   submission?: { text: string; body?: string; submittedAt: number; submittedBy?: string; updatedAt?: number; attachments?: {id:string; inline:boolean; key?:string}[] };
 }
@@ -29,6 +30,7 @@ export interface Room {
   title: string;
   code: string;
   invite?: string;
+  instructorId?: string;
   assignment: string;
   deadline: string;
   type: 'class' | 'independent';
@@ -52,7 +54,7 @@ export interface Store {
   sendChat(channel: ChatChannel, text: string): Promise<void>;
   watchChatReads(channel: ChatChannel, listener: (reads: Record<string, number>) => void): () => void;
   markChatRead(channel: ChatChannel, through: number): Promise<void>;
-  command(action: string, data: Record<string, unknown>): Promise<{ code: string; profiles?: Record<string, Partial<ProfileUpdate>>; content?: string }>;
+  command(action: string, data: Record<string, unknown>): Promise<{ code: string; profiles?: Record<string, Partial<ProfileUpdate>>; content?: string; instructorId?: string }>;
 }
 export interface AuthRequest {
   role: Role;

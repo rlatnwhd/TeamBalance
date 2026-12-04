@@ -215,6 +215,12 @@
 .chat-channels { display: flex; gap: 7px; padding: 10px 12px; }
 .chat-channels button { flex: none; }
 .chat-channels select { min-width: 0; flex: 1; }
+.chat-channels:has([aria-pressed]):has([aria-label="1:1 채팅 팀원"]) { flex-wrap: wrap; }
+.chat-channels select[aria-label="1:1 채팅 팀원"] { min-width: min(100%,125px); }
+.task-targets { display: flex; flex-wrap: wrap; gap: 8px 12px; margin: 0; padding: 8px 12px; border: 1px solid #dce3ed; border-radius: 9px; }
+.task-targets legend { font-size: .85rem; font-weight: 700; }
+.task-targets label { display: inline-flex; gap: 5px; align-items: center; }
+.task-targets input { min-height: auto; width: auto; }
 .chat-channels select:disabled { cursor: default; }
 .chat-size { display: flex; align-items: center; gap: 10px; padding: 8px 12px; color: #485570; font-size: .8rem; }
 .chat-size input { flex: 1; min-width: 0; min-height: auto; padding: 0; accent-color: #4056a1; }

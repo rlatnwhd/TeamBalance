@@ -6,14 +6,18 @@ const chatDay = new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',dateStyle
 const chatTime = new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',hour:'numeric',minute:'2-digit',hour12:true});
 
 export function TeamChat({room,team,user,store}: {room:Room;team:Team;user:User;store:Store}) {
-  const peers = membersOf(room,team).filter(member=>member.id!==user.id);
+  const [selectedTeam,setSelectedTeam] = useState(team.id);
+  const chatTeam = room.teacher ? room.teams.find(entry=>entry.id===selectedTeam) ?? team : team;
+  const peers = membersOf(room,chatTeam).filter(member=>member.id!==user.id);
+  const [facultyChat,setFacultyChat] = useState(false);
   const [peer,setPeer] = useState('');
   const [mobile,setMobile] = useState(()=>window.matchMedia('(max-width: 680px)').matches);
   const [opened,setOpened] = useState(false);
   const [height,setHeight] = useState(0);
   const [resizing,setResizing] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
-  const recipient = peers.find(member=>member.id===peer);
+  const faculty = room.teacher || (room.type==='class' && facultyChat);
+  const recipient = faculty ? undefined : peers.find(member=>member.id===peer);
   useEffect(()=>{
     const query = window.matchMedia('(max-width: 680px)');
     const change = ()=>{setMobile(query.matches);setOpened(false);setHeight(0);};
@@ -29,20 +33,25 @@ export function TeamChat({room,team,user,store}: {room:Room;team:Team;user:User;
   const style = height ? {'--chat-height':height+'dvh'} as CSSProperties : undefined;
 
   const content = (!mobile || opened) && <>
-    <header className="chat-head"><Icon name="chat" /><h2 id="team-chat-title">팀 채팅</h2>
+    <header className="chat-head"><Icon name="chat" /><h2 id="team-chat-title">{room.teacher ? '학생 팀 채팅' : '팀 채팅'}</h2>
       <Button onClick={()=>setResizing(value=>!value)} aria-expanded={resizing}>크기 조절</Button>
       {mobile && <Button variant="icon" icon="close" aria-label="채팅 닫기" onClick={()=>setOpened(false)} />}
     </header>
     {resizing && <label className="chat-size">채팅창 높이 <input type="range" min={mobile ? 42 : 20} max={mobile ? 95 : 70}
       value={height || (mobile ? 72 : 29)} onChange={event=>setHeight(Number(event.currentTarget.value))} /></label>}
     <div className="chat-channels">
-      <Button variant={recipient ? undefined : 'primary'} icon="users" aria-pressed={!recipient} onClick={()=>setPeer('')}>팀 전체</Button>
-      <select aria-label="1:1 채팅 팀원" value={recipient?.id ?? ''} disabled={!peers.length} onChange={event=>setPeer(event.target.value)}>
-        <option value="">{peers.length ? '1:1 채팅' : '1:1 채팅 팀원 없음'}</option>
-        {peers.map(member=><option key={member.id} value={member.id}>{displayName(member)}</option>)}
-      </select>
+      {room.teacher ? <select aria-label="대화할 팀" value={chatTeam.id} onChange={event=>setSelectedTeam(event.target.value)}>
+        {room.teams.map(entry=><option key={entry.id} value={entry.id}>{entry.name}</option>)}
+      </select> : <>
+        <Button variant={recipient || faculty ? undefined : 'primary'} icon="users" aria-pressed={!recipient && !faculty} onClick={()=>{setFacultyChat(false);setPeer('');}}>팀 전체</Button>
+        {room.type==='class' && <Button variant={faculty ? 'primary' : undefined} icon="book" aria-pressed={faculty} onClick={()=>{setFacultyChat(true);setPeer('');}}>교수와 대화</Button>}
+        <select aria-label="1:1 채팅 팀원" value={recipient?.id ?? ''} disabled={!peers.length} onChange={event=>{setFacultyChat(false);setPeer(event.target.value);}}>
+          <option value="">{peers.length ? '1:1 채팅' : '1:1 채팅 팀원 없음'}</option>
+          {peers.map(member=><option key={member.id} value={member.id}>{displayName(member)}</option>)}
+        </select>
+      </>}
     </div>
-    <Conversation key={recipient?.id ?? 'group'} room={room} team={team} user={user} store={store} peer={recipient?.id} />
+    <Conversation key={chatTeam.id+'/'+(faculty ? 'faculty' : recipient?.id ?? 'group')} room={room} team={chatTeam} user={user} store={store} peer={recipient?.id} faculty={faculty} />
   </>;
 
   return mobile ? <>
@@ -53,7 +62,7 @@ export function TeamChat({room,team,user,store}: {room:Room;team:Team;user:User;
   </> : <section className="panel team-chat" style={style} aria-labelledby="team-chat-title">{content}</section>;
 }
 
-function Conversation({room,team,user,store,peer}: {room:Room;team:Team;user:User;store:Store;peer?:string}) {
+function Conversation({room,team,user,store,peer,faculty}: {room:Room;team:Team;user:User;store:Store;peer?:string;faculty:boolean}) {
   const [messages,setMessages] = useState<ChatMessage[]>([]);
   const [loaded,setLoaded] = useState(false);
   const [failure,setFailure] = useState('');
@@ -66,10 +75,10 @@ function Conversation({room,team,user,store,peer}: {room:Room;team:Team;user:Use
   const input = useRef<HTMLInputElement>(null);
   const code = room.code;
   const teamId = team.id;
-  useEffect(()=>store.watchChat({code,team:teamId,peer},(items,error)=>{
+  useEffect(()=>store.watchChat({code,team:teamId,peer,faculty},(items,error)=>{
     setMessages(items);setFailure(error ?? '');setLoaded(true);
-  }),[store,code,teamId,peer]);
-  useEffect(()=>store.watchChatReads({code,team:teamId,peer},setReads),[store,code,teamId,peer]);
+  }),[store,code,teamId,peer,faculty]);
+  useEffect(()=>store.watchChatReads({code,team:teamId,peer,faculty},setReads),[store,code,teamId,peer,faculty]);
   useEffect(()=>{
     if (!list.current) return;
     const observer = new IntersectionObserver(([entry])=>setVisible(entry.intersectionRatio>=.35),{threshold:.35});
@@ -87,14 +96,15 @@ function Conversation({room,team,user,store,peer}: {room:Room;team:Team;user:Use
     const mark = ()=>{
       if (document.hidden || !document.hasFocus() || pending) return;
       pending = true;
-      void store.markChatRead({code,team:teamId,peer},latest).catch(()=>{}).finally(()=>{pending=false;});
+      void store.markChatRead({code,team:teamId,peer,faculty},latest).catch(()=>{}).finally(()=>{pending=false;});
     };
     mark();
     window.addEventListener('focus',mark);
     document.addEventListener('visibilitychange',mark);
     return ()=>{window.removeEventListener('focus',mark);document.removeEventListener('visibilitychange',mark);};
-  },[store,failure,visible,latest,myRead,code,teamId,peer]);
+  },[store,failure,visible,latest,myRead,code,teamId,peer,faculty]);
   const recipients = peer ? [peer] : membersOf(room,team).filter(member=>member.id!==user.id).map(member=>member.id);
+  if (faculty && room.instructorId && room.instructorId!==user.id) recipients.push(room.instructorId);
   function sameGroup(message: ChatMessage, other?: ChatMessage) {
     return other?.sender===message.sender && Math.floor(other.createdAt/60000)===Math.floor(message.createdAt/60000);
   }
@@ -108,7 +118,7 @@ function Conversation({room,team,user,store,peer}: {room:Room;team:Team;user:Use
     setText('');
     input.current?.focus();
     try {
-      await store.sendChat({code,team:teamId,peer},draft.trim());
+      await store.sendChat({code,team:teamId,peer,faculty},draft.trim());
     } catch (error) {
       setText(current=>current || draft);
       setSendError(errorMessage(error));
@@ -116,12 +126,13 @@ function Conversation({room,team,user,store,peer}: {room:Room;team:Team;user:Use
     finally {setSending(false);}
   }
   return <>
-    <div className="chat-messages" ref={list} role="log" aria-label={peer ? '1:1 대화 메시지' : '팀 전체 대화 메시지'}>
+    <div className="chat-messages" ref={list} role="log" aria-label={faculty ? '교수와 팀 대화 메시지' : peer ? '1:1 대화 메시지' : '팀 전체 대화 메시지'}>
       {failure ? <p className="form-error">{failure}</p> : !loaded ? <p className="chat-empty">대화를 불러오는 중이에요.</p>
         : !messages.length && <p className="chat-empty">아직 메시지가 없어요.</p>}
       {messages.map((message,index)=>{
         const mine = message.sender===user.id;
-        const sender = mine ? user : room.members.find(member=>member.id===message.sender);
+        const sender = mine ? user : faculty && message.sender===room.instructorId
+          ? {name:'교수',...room.profiles?.[message.sender]} : room.members.find(member=>member.id===message.sender);
         const name = sender ? displayName(sender) : '이전 팀원';
         const grouped = sameGroup(message,messages[index-1]);
         const showTime = !sameGroup(message,messages[index+1]);
