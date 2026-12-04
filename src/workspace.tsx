@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { modes, statuses } from '../functions/domain.mjs';
+import { modes } from '../functions/domain.mjs';
 import { Avatar, Brand, Button, Field, Icon, PanelHead, Progress, type IconName } from './ui';
 import { TeamFiles } from './team-files';
 import { canManage, completed, completion, dateLabel, displayName, isTeamLeader, memberName, membersOf, taskCreator, type Room, type Store, type Tab, type Task, type Team, type User } from './model';
@@ -99,11 +99,11 @@ function TeamTable({room, showTeam, showMembers}: {room: Room; showTeam: (id: st
 }
 
 function Recent({room, onOpen}: {room: Room; onOpen: () => void}) {
-  const tasks = room.teams.flatMap(team=>team.tasks.filter(task=>task.status==='진행 중').slice(0,2).map(task=>({task,team:team.name}))).slice(0,5);
-  return <section className="panel wide"><PanelHead title="진행 중인 업무" actions={<Button icon="board" onClick={onOpen}>진행판 열기</Button>} />
+  const tasks = room.teams.flatMap(team=>team.tasks.filter(task=>task.status!=='완료').slice(0,2).map(task=>({task,team:team.name}))).slice(0,5);
+  return <section className="panel wide"><PanelHead title="남은 업무" actions={<Button icon="board" onClick={onOpen}>진행판 열기</Button>} />
     {tasks.length ? <div className="table-scroll"><table><thead><tr>{['업무','팀','담당','상태'].map(label=><th scope="col" key={label}>{label}</th>)}</tr></thead>
-      <tbody>{tasks.map(({task, team})=><tr key={task.id}><td><strong>{task.title}</strong></td><td>{team}</td><td>{memberName(room,task.assignee)}</td><td><span className="tag" data-status={task.status}>{task.status}</span></td></tr>)}</tbody>
-    </table></div> : <div className="empty">아직 진행 중인 업무가 없어요.</div>}
+      <tbody>{tasks.map(({task, team})=><tr key={task.id}><td><strong>{task.title}</strong></td><td>{team}</td><td>{memberName(room,task.assignee)}</td><td><span className="tag" data-status="할 일">할 일</span></td></tr>)}</tbody>
+    </table></div> : <div className="empty">남은 업무가 없어요.</div>}
   </section>;
 }
 
@@ -131,9 +131,10 @@ export function Board({room, team, user, open, demo, generating, selectTeam, gen
       {room.options.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></Field>}
       <Field label="담당자"><select value={activeFilter} onChange={event=>setFilter(event.target.value)}><option value="">전체 담당자</option>
         {members.map(member=><option key={member.id} value={member.id}>{displayName(member)}</option>)}</select></Field></div>
-    <div className="board">{statuses.map(status=>{
-      const lane = tasks.filter(task=>task.status===status);
+    <div className="board">{(['할 일','완료'] as const).map(status=>{
+      const lane = tasks.filter(task=>(task.status==='완료')===(status==='완료'));
       return <div className="lane" key={status} data-status={status}><h3>{status} <span>{lane.length}</span></h3>
+        {!lane.length && <p className="lane-empty">{status==='완료' ? '완료된 업무가 없어요.' : '남은 업무가 없어요.'}</p>}
         {lane.map(task=>{
           const creator = taskCreator(room,task);
           const assignee = members.find(member=>member.id===task.assignee);
@@ -144,7 +145,7 @@ export function Board({room, team, user, open, demo, generating, selectTeam, gen
               <div className="task-person"><Avatar name={displayName(creator)} image={creator.avatar} /><span><small>만든 사람</small><b>{displayName(creator)}</b></span></div>
               <div className="task-person"><Avatar name={displayName(assignee)} image={assignee?.avatar} /><span><small>담당자</small><b>{displayName(assignee)}</b></span></div>
             </div>
-            <p className="task-foot">{task.hours}시간{task.due && ' · 마감 '+dateLabel(task.due)}</p>
+            <p className="task-foot"><Icon name="calendar" />{task.hours}시간{task.due && ' · 마감 '+dateLabel(task.due)}</p>
             <div className="actions task-actions">
               <Button variant={task.assignee===user.id && !task.submission ? 'primary' : undefined} onClick={()=>open('submitTask',task)}>
                 {task.submission ? '제출 내용 보기' : task.assignee===user.id ? '업무 열기 · 제출' : '업무 보기'}
