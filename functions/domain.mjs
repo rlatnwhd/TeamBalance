@@ -13,10 +13,11 @@ export const maxSubmissionFiles = 3;
 
 export function prepareSharedFiles(inputs) {
   check(Array.isArray(inputs) && inputs.length <= maxSubmissionFiles, '파일은 한 번에 최대 3개까지 첨부할 수 있어요.');
-  return inputs.map(({name,size,content,inline})=>{
+  return inputs.map(({name,size,content,inline,key})=>{
     check(typeof content==='string' && content.length<=Math.ceil(maxSharedFileBytes/3)*4 &&
       /^[A-Za-z0-9+/]+={0,2}$/.test(content) && atob(content).length===size, '600KB 이하의 파일을 첨부해 주세요.');
-    return {file:crypto.randomUUID(), createdAt:Date.now(), name, size, content, inline:inline===true};
+    return {file:crypto.randomUUID(), createdAt:Date.now(), name, size, content, inline:inline===true,
+      key:typeof key==='string' && /^[\da-f-]{36}$/.test(key) ? key : ''};
   });
 }
 
@@ -165,13 +166,15 @@ export function updateRoom(room, user, action, data) {
       const previous = task.submission;
       check(Boolean(previous) === (data.edit === 'true'), previous ? '제출 내용 수정으로 다시 열어 주세요.' : '아직 제출한 내용이 없어요.');
       const text = typeof data.text === 'string' ? data.text.trim() : '';
+      const body = typeof data.body === 'string' ? data.body : '';
+      check(body.length<=8000, '서식을 줄인 뒤 다시 제출해 주세요.');
       const files = data.attachments ?? [];
       const attachments = previous?.attachments ?? [];
       check(attachments.length+files.length <= maxSubmissionFiles, '제출 파일은 최대 3개까지 첨부할 수 있어요.');
       check((text || files.length || attachments.length) && text.length <= 1500, '제출 내용을 1,500자 이내로 작성하거나 파일을 첨부해 주세요.');
       for (const file of files) updateRoom(room,user,'uploadFile',{...file,team:team.id});
-      task.submission = {text, submittedAt:previous?.submittedAt ?? Date.now(),
-        ...(previous && {updatedAt:Date.now()}), attachments:[...attachments,...files.map(file=>({id:file.file,inline:file.inline}))]};
+      task.submission = {text, body, submittedAt:previous?.submittedAt ?? Date.now(),
+        ...(previous && {updatedAt:Date.now()}), attachments:[...attachments,...files.map(file=>({id:file.file,inline:file.inline,key:file.key}))]};
       task.status = statuses[2];
       return;
     }

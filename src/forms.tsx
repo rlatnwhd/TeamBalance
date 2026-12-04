@@ -3,7 +3,7 @@ import { modes } from '../functions/domain.mjs';
 import { Button, Field, Progress } from './ui';
 import { Due, type ModalKind } from './workspace';
 import { validateForm } from './form-validation';
-import { encodeFile, SubmissionAttachment, SubmissionEditor, SubmissionText, type PendingAttachment } from './submission';
+import { encodeFile, RichSubmissionText, SubmissionAttachment, SubmissionEditor, SubmissionText, type CaptureFiles, type PendingAttachment } from './submission';
 import { dateLabel, dateTimeLabel, displayName, errorMessage, memberName, membersOf, taskCreator, type Room, type Store, type Task, type Team, type User } from './model';
 
 function AssignmentFields({room, report}: {room?: Room; report: (value: string)=>void}) {
@@ -34,7 +34,7 @@ function ModeField({value='free'}: {value?: Room['mode']}) {
 }
 
 function AssigneeOptions({room,team,unassigned}: {room?: Room;team?: Team;unassigned?: boolean}) {
-  return <>{unassigned && <option value="">미배정</option>}{room && team && membersOf(room,team).map(member=><option key={member.id} value={member.id}>{displayName(member)}</option>)}</>;
+  return <>{unassigned && <option value="">전체</option>}{room && team && membersOf(room,team).map(member=><option key={member.id} value={member.id}>{displayName(member)}</option>)}</>;
 }
 
 function DraftFields({room,team,demo}: {room: Room; team: Team; demo: boolean}) {
@@ -76,6 +76,11 @@ export function RoomDialog({state, user, demo, close, submit, fileCommand}: {
   const professor = user.role==='professor';
   const canSubmitTask = kind==='submitTask' && task?.assignee===user.id && (!task.submission || editingSubmission);
   const retainedCount = task?.submission?.attachments?.length ?? 0;
+  const captures: CaptureFiles = {};
+  for (const attachment of task?.submission?.attachments ?? []) {
+    const file = team?.files?.find(entry=>entry.id===attachment.id);
+    if (attachment.inline && attachment.key && file) captures[attachment.key] = file;
+  }
   useEffect(()=>{
     const dialog = ref.current;
     dialog?.showModal();
@@ -139,13 +144,16 @@ export function RoomDialog({state, user, demo, close, submit, fileCommand}: {
       content = task && room && <>
         <div className="task-detail-meta">
           <span>만든 사람 <b>{displayName(taskCreator(room,task))}</b></span>
-          <span>담당자 <b>{memberName(room,task.assignee)}</b></span>
+          <span>담당자 <b>{task.assignee ? memberName(room,task.assignee) : '전체'}</b></span>
           <span>마감 <b>{dateLabel(task.due)}</b></span>
         </div>
         {task.details && <section className="task-detail-section"><h3>업무 안내</h3><p>{task.details}</p></section>}
         {task.submission && !editingSubmission ? <section className="task-detail-section">
-          <h3>제출 내용</h3><SubmissionText text={task.submission.text} />
+          <h3>제출 내용</h3>{task.submission.body
+            ? <RichSubmissionText body={task.submission.body} captures={captures} command={fileCommand} />
+            : <SubmissionText text={task.submission.text} />}
           <ul className="submission-attachments">{task.submission.attachments?.map(attachment=>{
+            if (attachment.inline && attachment.key) return null;
             const file = team?.files?.find(entry=>entry.id===attachment.id);
             return file && <SubmissionAttachment key={file.id} file={file} inline={attachment.inline} command={fileCommand} />;
           })}</ul>
@@ -156,7 +164,7 @@ export function RoomDialog({state, user, demo, close, submit, fileCommand}: {
           <input type="hidden" name="id" value={task.id} />
           {editingSubmission && <input type="hidden" name="edit" value="true" />}
           <SubmissionEditor attachments={attachments} setAttachments={setAttachments} pending={pending}
-            initialText={task.submission?.text} retainedCount={retainedCount} />
+            initialText={task.submission?.text} initialBody={task.submission?.body} retainedCount={retainedCount} captures={captures} command={fileCommand} />
           <p className="muted">{editingSubmission ? `기존 첨부 ${retainedCount}개는 유지돼요. 파일 삭제는 팀 자료실에서 할 수 있어요.` : '제출하면 업무가 완료로 바뀌어요.'}</p>
         </> : <p className="muted">아직 제출된 내용이 없어요.</p>}
       </>;
@@ -178,7 +186,7 @@ export function RoomDialog({state, user, demo, close, submit, fileCommand}: {
     setFailure('');
     setPending(true);
     try {
-      if (action==='submitTask') data.attachments = await Promise.all(attachments.map(async({file,inline})=>({...await encodeFile(file),inline})));
+      if (action==='submitTask') data.attachments = await Promise.all(attachments.map(async({file,inline,key})=>({...await encodeFile(file),inline,key})));
       await submit(action,data);
     }
     catch (error) { setFailure(errorMessage(error)); }

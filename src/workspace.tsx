@@ -143,7 +143,7 @@ export function Board({room, team, user, open, demo, generating, selectTeam, gen
             {task.details && <p className="muted">{task.details}</p>}
             <div className="task-people">
               <div className="task-person"><Avatar name={displayName(creator)} image={creator.avatar} /><span><small>만든 사람</small><b>{displayName(creator)}</b></span></div>
-              <div className="task-person"><Avatar name={displayName(assignee)} image={assignee?.avatar} /><span><small>담당자</small><b>{displayName(assignee)}</b></span></div>
+              <div className="task-person">{assignee ? <Avatar name={displayName(assignee)} image={assignee.avatar} /> : <span className="avatar task-group-icon"><Icon name="users" /></span>}<span><small>담당자</small><b>{assignee ? displayName(assignee) : '전체'}</b></span></div>
             </div>
             <p className="task-foot"><Icon name="calendar" />{task.hours}시간{task.due && ' · 마감 '+dateLabel(task.due)}</p>
             <div className="actions task-actions">

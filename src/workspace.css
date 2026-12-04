@@ -171,10 +171,15 @@
 .btn.danger-outline:hover { background: #fce9ea; }
 .submission-editor { display: grid; gap: 10px; }
 .submission-writing { overflow: hidden; border: 1px solid #cfd8e7; border-radius: 10px; }
-.submission-toolbar { display: flex; gap: 6px; padding: 8px; background: #f4f6fa; border-bottom: 1px solid #dce3ed; }
+.submission-toolbar { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px; background: #f4f6fa; border-bottom: 1px solid #dce3ed; }
 .submission-toolbar .btn { min-height: 32px; padding: 4px 10px; }
-.submission-writing textarea { display: block; width: 100%; min-height: 220px; padding: 14px; border: 0; border-radius: 0; resize: vertical; }
-.submission-writing textarea:focus-visible { outline-offset: -3px; }
+.submission-content { min-height: 230px; padding: 14px; overflow-wrap: anywhere; white-space: pre-wrap; }
+.submission-content:focus-visible { outline: 2px solid #5269a6; outline-offset: -2px; }
+.submission-content:empty::before { content: attr(data-placeholder); color: #68758b; pointer-events: none; }
+.submission-content img, .submission-rendered img { max-width: 100%; max-height: 420px; object-fit: contain; vertical-align: middle; }
+.submission-rendered { white-space: pre-wrap; overflow-wrap: anywhere; }
+.task-person .task-group-icon { color: #486177; background: #e8eef2; }
+.task-group-icon svg { width: 16px; height: 16px; }
 .submission-drop { display: grid; justify-items: center; gap: 8px; padding: 18px 10px; border: 1px dashed #a6b5cb; border-radius: 10px; text-align: center; }
 .submission-drop small { color: #586681; }
 .submission-attachments { display: grid; gap: 8px; list-style: none; padding: 0; margin: 0; }
