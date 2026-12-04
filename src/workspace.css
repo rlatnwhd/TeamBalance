@@ -61,6 +61,11 @@
 .shell .panel-head { padding: 15px 16px; }
 .shell th { background: #f2f5fa; }.shell td,.shell th { border-color: #e9edf3; }
 .shell .team-progress tbody tr:hover { background: #f6f9ff; }
+.waiting-students { display: grid; gap: 7px; padding: 10px 16px; border-top: 1px solid #e8edf5; font-size: .83rem; }
+.team-table-people { display: flex; flex-wrap: wrap; gap: 6px; }
+.team-table-people > span { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; overflow-wrap: anywhere; }
+.team-table-people .avatar { width: 24px; height: 24px; flex: none; font-size: .72rem; }
+.team-progress td:last-child .btn { white-space: nowrap; min-height: 34px; }
 .team-label { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }.team-label > span { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 6px; background: #eaf0fc; color: #315d9f; }.team-label svg { width: 15px; height: 15px; }
 .shell .track { background: #e5edf7; }.shell .track > span { background: #5083cd; }
 .shell .assignment-panel { border-top: 3px solid #6e94cf; }.shell .due { background: #eff4fc; color: #334f72; }

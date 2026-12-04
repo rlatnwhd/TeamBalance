@@ -72,9 +72,12 @@ export function RoomDialog({state, user, demo, close, submit, fileCommand}: {
   const [pending,setPending] = useState(false);
   const [attachments,setAttachments] = useState<PendingAttachment[]>([]);
   const [editingSubmission,setEditingSubmission] = useState(false);
+  const [taskScope,setTaskScope] = useState('all');
   const {kind,room,team,task} = state;
   const professor = user.role==='professor';
-  const canSubmitTask = kind==='submitTask' && task?.assignee===user.id && (!task.submission || editingSubmission);
+  const mayEditSubmission = !!task?.submission && (task.submission.submittedBy || task.assignee)===user.id;
+  const canSubmitTask = kind==='submitTask' && !!task && (task.submission ? mayEditSubmission && editingSubmission :
+    !!team && room?.self?.team===team.id && (!task.assignee || task.assignee===user.id));
   const retainedCount = task?.submission?.attachments?.length ?? 0;
   const captures: CaptureFiles = {};
   for (const attachment of task?.submission?.attachments ?? []) {
@@ -106,7 +109,12 @@ export function RoomDialog({state, user, demo, close, submit, fileCommand}: {
       content = <Field label="초대 코드"><input name="code" required maxLength={16} autoComplete="off" autoCapitalize="characters" placeholder="초대 코드 10자리" /></Field>;
       break;
     case 'policy':
-      title = '팀 배정 설정'; content = <ModeField value={room?.mode} />; break;
+      title = '팀 배정 설정';
+      content = <><ModeField value={room?.mode} />
+        <Field label="팀 수"><input type="number" name="count" min={2} max={12} step={1} defaultValue={room?.options.length} required /></Field>
+        <p className="muted">팀 수를 줄이면 마지막 팀부터 제거돼요. 학생, 업무, 자료가 있는 팀은 먼저 비워 주세요.</p>
+      </>;
+      break;
     case 'choose':
       title = '팀 선택'; label = '팀 선택';
       content = <Field label="참여할 팀"><select name="team" defaultValue={room?.self?.team || room?.options[0]?.id}>{room?.options.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></Field>;
@@ -135,7 +143,11 @@ export function RoomDialog({state, user, demo, close, submit, fileCommand}: {
       title = task ? '업무 수정' : '업무 추가';
       content = <><input type="hidden" name="id" value={task?.id ?? ''} /><Field label="업무명"><input name="title" required maxLength={100} defaultValue={task?.title} /></Field>
         <Field label="완료 조건"><textarea name="details" maxLength={300} defaultValue={task?.details} /></Field>
-        <div className="fields"><Field label="담당자">{task?.submission && <input type="hidden" name="assignee" value={task.assignee} />}<select name={task?.submission ? undefined : 'assignee'} disabled={!!task?.submission} defaultValue={task?.assignee ?? ''}><AssigneeOptions room={room} team={team} unassigned /></select></Field>
+        {room?.teacher && !task && <Field label="대상 팀"><select name="scope" value={taskScope} onChange={event=>setTaskScope(event.target.value)}>
+          <option value="all">전체 팀</option><option value="team">{team?.name}</option>
+        </select></Field>}
+        {room?.teacher && !task && taskScope==='all' && <p className="muted">모든 팀에 같은 업무를 등록하고 팀별로 제출을 받아요.</p>}
+        <div className="fields">{(!room?.teacher || task || taskScope==='team') && <Field label="담당자">{task?.submission && <input type="hidden" name="assignee" value={task.assignee} />}<select name={task?.submission ? undefined : 'assignee'} disabled={!!task?.submission} defaultValue={task?.assignee ?? ''}><AssigneeOptions room={room} team={team} unassigned /></select></Field>}
           <Field label="예상 시간"><input name="hours" type="number" min=".5" max="80" step=".5" required defaultValue={task?.hours ?? 1} /></Field></div></>;
       break;
     case 'submitTask':
@@ -151,10 +163,11 @@ export function RoomDialog({state, user, demo, close, submit, fileCommand}: {
         {task.submission && !editingSubmission ? <section className="task-detail-section submission-result">
           <div className="submission-result-head">
             <div><h3>제출 내용</h3>
+              {task.submission.submittedBy && <small className="muted">제출자 {room.members.some(member=>member.id===task.submission?.submittedBy) ? memberName(room,task.submission.submittedBy) : '이전 팀원'}</small>}
               <small className="muted">{dateTimeLabel(task.submission.submittedAt)} 제출</small>
               {task.submission.updatedAt && <small className="muted">{dateTimeLabel(task.submission.updatedAt)} 수정</small>}
             </div>
-            {task.assignee===user.id && <Button icon="edit" onClick={()=>setEditingSubmission(true)}>제출 내용 수정</Button>}
+            {mayEditSubmission && <Button icon="edit" onClick={()=>setEditingSubmission(true)}>제출 내용 수정</Button>}
           </div>
           <div className="submission-result-body">{task.submission.body
             ? <RichSubmissionText body={task.submission.body} captures={captures} command={fileCommand} />

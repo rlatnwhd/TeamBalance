@@ -125,13 +125,36 @@ export function updateRoom(room, user, action, data) {
     self.skills = clean(data.skills, 180);
   } else if (action === 'policy') {
     check(teacher && Object.hasOwn(modes, data.mode), '교수만 팀 배정 방식을 변경할 수 있어요.');
+    const count = data.count===undefined ? room.teams.length : Number(data.count);
+    check(Number.isInteger(count) && count>=2 && count<=12, '팀 수는 2~12개로 설정해 주세요.');
+    const removed = room.teams.slice(count);
+    check(removed.every(team=>!team.tasks.length && !team.draft && !team.files?.length &&
+      !room.members.some(member=>member.team===team.id)), '줄이려는 팀에 학생, 업무 또는 자료가 있어요. 먼저 해당 팀을 비워 주세요.');
+    let serial = room.teamSerial ?? Math.max(...room.teams.map(team=>Number(team.id.slice(1))));
+    room.teams = room.teams.slice(0,count);
+    while (room.teams.length<count) {
+      room.teams.push({...group('t'+ ++serial),name:(room.teams.length+1)+'팀'});
+    }
+    room.teamSerial = serial;
+    for (const team of removed) if (room.teamLeaders) delete room.teamLeaders[team.id];
     room.mode = data.mode;
+  } else if (action === 'task' && data.scope === 'all') {
+    check(teacher && !data.id, '담당 교수만 전체 팀에 새 업무를 등록할 수 있어요.');
+    check(room.teams.every(team=>team.tasks.length<40), '업무가 40개인 팀이 있어요. 해당 팀의 업무를 정리한 뒤 다시 시도해 주세요.');
+    for (const team of room.teams) {
+      const [entry] = validateTasks([{...data,assignee:''}],room,team.id,true);
+      team.tasks.push({...entry,createdBy:user.id,creatorName:user.name});
+    }
   } else if (action === 'assign' || action === 'choose' || action === 'shuffle') {
     const move = (member, target) => {
       const previous = room.teams.find(t => t.id === member.team);
       if (previous && previous.id !== target) {
         if (room.teamLeaders?.[previous.id] === member.id) delete room.teamLeaders[previous.id];
-        for (const task of previous.tasks) if (task.assignee === member.id) task.assignee = '';
+        for (const task of previous.tasks) {
+          if (task.assignee!==member.id) continue;
+          if (task.submission) task.submission.submittedBy ??= member.id;
+          task.assignee = '';
+        }
         previous.draft = null;
       }
       if (target !== member.team) {
@@ -144,7 +167,7 @@ export function updateRoom(room, user, action, data) {
       check(self && team && room.type === 'class' && room.mode === 'free', '자유 선택 방식에서만 팀을 선택할 수 있어요.');
       move(self, team.id);
     } else if (action === 'assign') {
-      check(teacher && (team || data.team === ''), '교수만 팀원을 배정할 수 있어요.');
+      check(teacher && room.mode==='manual' && (team || data.team === ''), '교수 직접 배정 방식에서 팀원을 배정할 수 있어요.');
       const member = room.members.find(m => m.id === data.member);
       check(member, '팀원을 찾을 수 없어요.');
       move(member, team?.id || '');
@@ -162,8 +185,9 @@ export function updateRoom(room, user, action, data) {
     check(team && (teacher || self?.team === team.id), '이 팀에 접근할 수 없어요.');
     const task = team.tasks.find(t => t.id === data.id);
     if (action === 'submitTask') {
-      check(task && task.assignee === user.id, '업무를 맡은 사람만 제출할 수 있어요.');
-      const previous = task.submission;
+      const previous = task?.submission;
+      const submitter = previous?.submittedBy || task?.assignee;
+      check(task && (previous ? submitter===user.id : self?.team===team.id && (!task.assignee || task.assignee===user.id)), '업무를 맡은 사람만 제출하거나 수정할 수 있어요.');
       check(Boolean(previous) === (data.edit === 'true'), previous ? '제출 내용 수정으로 다시 열어 주세요.' : '아직 제출한 내용이 없어요.');
       const text = typeof data.text === 'string' ? data.text.trim() : '';
       const body = typeof data.body === 'string' ? data.body : '';
@@ -173,7 +197,7 @@ export function updateRoom(room, user, action, data) {
       check(attachments.length+files.length <= maxSubmissionFiles, '제출 파일은 최대 3개까지 첨부할 수 있어요.');
       check((text || files.length || attachments.length) && text.length <= 1500, '제출 내용을 1,500자 이내로 작성하거나 파일을 첨부해 주세요.');
       for (const file of files) updateRoom(room,user,'uploadFile',{...file,team:team.id});
-      task.submission = {text, body, submittedAt:previous?.submittedAt ?? Date.now(),
+      task.submission = {text, body, submittedBy:user.id, submittedAt:previous?.submittedAt ?? Date.now(),
         ...(previous && {updatedAt:Date.now()}), attachments:[...attachments,...files.map(file=>({id:file.file,inline:file.inline,key:file.key}))]};
       task.status = statuses[2];
       return;

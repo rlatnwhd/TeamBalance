@@ -83,18 +83,29 @@ function TeamPolicy({room, open}: {room: Room; open: Open}) {
   const descriptions = {free:'학생이 참여할 팀을 직접 선택해요.',manual:'교수가 학생별 소속 팀을 지정해요.',random:'참여 학생을 팀별로 고르게 무작위 배정해요.'};
   return <section className="panel"><PanelHead title="팀 배정 방식" /><div className="panel-body">
     <div className="policy"><Icon name="settings" />{modes[room.mode]}</div><p className="muted">{descriptions[room.mode]}</p>
-    {room.teacher && <div className="policy-controls"><Button onClick={()=>open('policy')}>팀 배정 설정</Button></div>}
+    {room.teacher && <div className="actions policy-controls">
+      <Button onClick={()=>open('policy')}>팀 배정 설정</Button>
+      {room.mode==='random' && <Button variant="primary" disabled={!room.members.length} onClick={()=>open('shuffle')}>랜덤 배정</Button>}
+    </div>}
   </div></section>;
 }
 
-function TeamTable({room, showTeam, showMembers}: {room: Room; showTeam: (id: string) => void; showMembers: () => void}) {
-  return <section className="panel team-progress"><PanelHead title="팀별 진행 현황" actions={<Button icon="users" onClick={showMembers}>팀 관리</Button>} />
+function TeamTable({room, open, showTeam, showMembers}: {room: Room; open:Open; showTeam: (id: string) => void; showMembers: () => void}) {
+  const waiting = room.members.filter(member=>!member.team);
+  return <section className="panel team-progress"><PanelHead title="팀별 진행 현황" description={`참여 학생 ${room.members.length}명 · 미배정 ${waiting.length}명`} actions={<div className="actions">
+    <Button icon="users" onClick={showMembers}>팀 관리</Button><Button icon="plus" variant="primary" onClick={()=>open('task')}>업무 추가</Button>
+  </div>} />
+    {waiting.length>0 && <div className="waiting-students">
+      <strong>미배정 학생</strong>
+      <div className="team-table-people">{waiting.map(member=><span key={member.id}><Avatar name={displayName(member)} image={member.avatar} />{displayName(member)}</span>)}</div>
+    </div>}
     <div className="table-scroll"><table><thead><tr>{['팀','팀원','완료 업무','진행률',''].map(label=><th scope="col" key={label}>{label}</th>)}</tr></thead>
       <tbody>{room.teams.map(team=>{
         const members = membersOf(room, team);
-        return <tr key={team.id}><td><span className="team-label"><span><Icon name="users" /></span><strong>{team.name}</strong></span></td><td>{members.length ? <div className="avatars" aria-label={members.length+'명'}>{members.slice(0,4).map((member,index)=><Avatar key={member.id} name={displayName(member)} image={member.avatar} index={index} />)}</div> : <span className="muted">미배정</span>}</td>
+        return <tr key={team.id}><td><span className="team-label"><span><Icon name="users" /></span><strong>{team.name}</strong></span></td><td>{members.length ? <div className="team-table-people">{members.map((member,index)=><span key={member.id}><Avatar name={displayName(member)} image={member.avatar} index={index} />{displayName(member)}
+          {isTeamLeader(room,member) && <small className="roster-leader"><Icon name="crown" />팀장</small>}</span>)}</div> : <span className="muted">미배정</span>}</td>
           <td>{completed(team.tasks)} / {team.tasks.length}</td><td><Progress value={completion(team.tasks)} /></td>
-          <td><Button variant="text" aria-label={team.name+' 진행판 보기'} onClick={()=>showTeam(team.id)}>보기</Button></td></tr>;
+          <td><Button icon="chevron" aria-label={team.name+' 진행판 보기'} onClick={()=>showTeam(team.id)}>보기</Button></td></tr>;
       })}</tbody>
     </table></div></section>;
 }
@@ -139,6 +150,7 @@ export function Board({room, team, user, open, demo, generating, selectTeam, gen
         {lane.map(task=>{
           const creator = taskCreator(room,task);
           const assignee = members.find(member=>member.id===task.assignee);
+          const canSubmit = !task.submission && room.self?.team===team.id && (!task.assignee || task.assignee===user.id);
           return <article className="task" key={task.id}>
             <h4><button className="task-title-button" type="button" onClick={()=>open('submitTask',task)}>{task.title}</button></h4>
             {task.details && <p className="muted">{task.details}</p>}
@@ -148,8 +160,8 @@ export function Board({room, team, user, open, demo, generating, selectTeam, gen
             </div>
             <p className="task-foot"><Icon name="calendar" />{task.hours}시간{task.due && ' · 마감 '+dateLabel(task.due)}</p>
             <div className="actions task-actions">
-              <Button variant={task.assignee===user.id && !task.submission ? 'primary' : undefined} onClick={()=>open('submitTask',task)}>
-                {task.submission ? '제출 내용 보기' : task.assignee===user.id ? '업무 열기 · 제출' : '업무 보기'}
+              <Button variant={canSubmit ? 'primary' : undefined} onClick={()=>open('submitTask',task)}>
+                {task.submission ? '제출 내용 보기' : canSubmit ? '업무 열기 · 제출' : '업무 보기'}
               </Button>
               {manage && <>
                 <Button icon="edit" onClick={()=>open('task',task)}>업무 수정</Button>
@@ -167,7 +179,7 @@ export function Board({room, team, user, open, demo, generating, selectTeam, gen
 export function Overview({board, store, showTeam, go}: {board: BoardProps; store:Store; showTeam: (id: string)=>void; go: (tab: Tab)=>void}) {
   const {room, team, open, user} = board;
   return <><Stats room={room} team={room.teacher ? undefined : team} /><div className="grid">
-    {room.teacher ? <div className="main-stack"><TeamTable room={room} showTeam={showTeam} showMembers={()=>go('members')} /><Recent room={room} onOpen={()=>go('board')} /></div> : <Board key={team?.id} {...board} />}
+    {room.teacher ? <div className="main-stack"><TeamTable room={room} open={open} showTeam={showTeam} showMembers={()=>go('members')} /><Recent room={room} onOpen={()=>go('board')} /></div> : <Board key={team?.id} {...board} />}
     <div className="side-stack">
       <Assignment room={room} open={open} />
       {team && room.self?.team===team.id && <TeamChat key={room.code+'/'+team.id} room={room} team={team} user={user} store={store} />}
@@ -181,9 +193,9 @@ export function Roster({room, user, open, assign}: {room: Room; user: User; open
   const self = room.members.find(member => member.id === user.id);
   const canTransfer = self && isTeamLeader(room, self) && room.members.some(member => member.team === self.team && member.id !== self.id);
   return <section className="panel wide"><PanelHead title={room.teacher ? '학생 및 팀 배정' : '팀원과 가용 시간'}
-    description={room.teacher ? '배정 변경 시 기존 담당 업무는 미배정으로 표시됩니다.' : '가용 시간과 선호 역할이 분담안에 반영돼요.'}
+    description={room.teacher ? room.mode==='manual' ? '학생별로 소속 팀을 선택하세요.' : room.mode==='random' ? '학생이 모두 참여한 뒤 랜덤 배정을 누르세요.' : '학생이 참여할 팀을 직접 선택해요.' : '가용 시간과 선호 역할이 분담안에 반영돼요.'}
     actions={<div className="actions">{room.teacher ? <>
-      <Button icon="settings" onClick={()=>open('policy')}>배정 방식</Button>{room.mode==='random' && <Button variant="primary" onClick={()=>open('shuffle')}>랜덤 배정</Button>}
+      <Button icon="settings" onClick={()=>open('policy')}>팀 배정 설정</Button>{room.mode==='random' && <Button variant="primary" disabled={!room.members.length} onClick={()=>open('shuffle')}>랜덤 배정</Button>}
     </> : <>
       {canTransfer && <Button icon="crown" onClick={()=>open('transferLeader')}>팀장 넘기기</Button>}
       <Button icon="edit" onClick={()=>open('profile')}>내 정보 수정</Button>{room.type==='class' && room.mode==='free' && <Button icon="users" onClick={()=>open('choose')}>팀 변경</Button>}
@@ -199,7 +211,7 @@ export function Roster({room, user, open, assign}: {room: Room; user: User; open
           {isSelf && <small className="roster-self">나</small>}
           {isLeader && <span className="roster-leader"><Icon name="crown" />팀장</span>}
         </div></td>
-          <td>{member.skills || '미입력'}</td><td>{member.hours}시간</td><td>{room.teacher ? <select value={member.team} disabled={pending===member.id} aria-label={name+' 팀 배정'} onChange={async event=>{
+          <td>{member.skills || '미입력'}</td><td>{member.hours}시간</td><td>{room.teacher && room.mode==='manual' ? <select value={member.team} disabled={pending===member.id} aria-label={name+' 팀 배정'} onChange={async event=>{
             setPending(member.id);
             try { await assign(member.id,event.target.value); } finally { setPending(''); }
           }}><option value="">미배정</option>{room.options.map(team=><option value={team.id} key={team.id}>{team.name}</option>)}</select> : room.options.find(team=>team.id===member.team)?.name ?? '미배정'}</td></tr>;
