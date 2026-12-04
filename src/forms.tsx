@@ -71,9 +71,11 @@ export function RoomDialog({state, user, demo, close, submit, fileCommand}: {
   const [failure,setFailure] = useState('');
   const [pending,setPending] = useState(false);
   const [attachments,setAttachments] = useState<PendingAttachment[]>([]);
+  const [editingSubmission,setEditingSubmission] = useState(false);
   const {kind,room,team,task} = state;
   const professor = user.role==='professor';
-  const canSubmitTask = kind==='submitTask' && task?.assignee===user.id && !task.submission;
+  const canSubmitTask = kind==='submitTask' && task?.assignee===user.id && (!task.submission || editingSubmission);
+  const retainedCount = task?.submission?.attachments?.length ?? 0;
   useEffect(()=>{
     const dialog = ref.current;
     dialog?.showModal();
@@ -133,7 +135,7 @@ export function RoomDialog({state, user, demo, close, submit, fileCommand}: {
       break;
     case 'submitTask':
       title = task?.title ?? '업무 상세';
-      label = '제출하기';
+      label = editingSubmission ? '수정 저장' : '제출하기';
       content = task && room && <>
         <div className="task-detail-meta">
           <span>만든 사람 <b>{displayName(taskCreator(room,task))}</b></span>
@@ -141,17 +143,21 @@ export function RoomDialog({state, user, demo, close, submit, fileCommand}: {
           <span>마감 <b>{dateLabel(task.due)}</b></span>
         </div>
         {task.details && <section className="task-detail-section"><h3>업무 안내</h3><p>{task.details}</p></section>}
-        {task.submission ? <section className="task-detail-section">
+        {task.submission && !editingSubmission ? <section className="task-detail-section">
           <h3>제출 내용</h3><SubmissionText text={task.submission.text} />
           <ul className="submission-attachments">{task.submission.attachments?.map(attachment=>{
             const file = team?.files?.find(entry=>entry.id===attachment.id);
             return file && <SubmissionAttachment key={file.id} file={file} inline={attachment.inline} command={fileCommand} />;
           })}</ul>
           <small className="muted">{dateTimeLabel(task.submission.submittedAt)} 제출</small>
+          {task.submission.updatedAt && <small className="muted">{dateTimeLabel(task.submission.updatedAt)} 수정</small>}
+          {task.assignee===user.id && <Button icon="edit" onClick={()=>setEditingSubmission(true)}>제출 내용 수정</Button>}
         </section> : canSubmitTask ? <>
           <input type="hidden" name="id" value={task.id} />
-          <SubmissionEditor attachments={attachments} setAttachments={setAttachments} pending={pending} />
-          <p className="muted">제출하면 업무가 완료로 바뀌어요.</p>
+          {editingSubmission && <input type="hidden" name="edit" value="true" />}
+          <SubmissionEditor attachments={attachments} setAttachments={setAttachments} pending={pending}
+            initialText={task.submission?.text} retainedCount={retainedCount} />
+          <p className="muted">{editingSubmission ? `기존 첨부 ${retainedCount}개는 유지돼요. 파일 삭제는 팀 자료실에서 할 수 있어요.` : '제출하면 업무가 완료로 바뀌어요.'}</p>
         </> : <p className="muted">아직 제출된 내용이 없어요.</p>}
       </>;
       break;
@@ -187,7 +193,7 @@ export function RoomDialog({state, user, demo, close, submit, fileCommand}: {
     }
     const fields = new FormData(event.currentTarget);
     const data: Record<string,unknown> = Object.fromEntries(fields);
-    if (kind==='submitTask' && !String(data.text ?? '').trim() && !attachments.length) {
+    if (kind==='submitTask' && !String(data.text ?? '').trim() && !attachments.length && !retainedCount) {
       setFailure('제출 내용을 작성하거나 파일을 첨부해 주세요.');
       return;
     }
@@ -203,6 +209,9 @@ export function RoomDialog({state, user, demo, close, submit, fileCommand}: {
       <div className="dialog-foot">
         {kind==='draft' && <Button disabled={pending} onClick={()=>void perform('discard',{})}>초안 삭제</Button>}
         {kind==='deleteTask' && <Button autoFocus disabled={pending} onClick={close}>취소</Button>}
+        {kind==='submitTask' && editingSubmission && <Button disabled={pending} onClick={()=>{
+          setAttachments([]); setFailure(''); setEditingSubmission(false);
+        }}>취소</Button>}
         <Button type="submit" variant="primary" className={kind==='deleteTask' ? 'delete-confirm' : undefined} disabled={pending}>{label}</Button>
       </div>
     </form>}

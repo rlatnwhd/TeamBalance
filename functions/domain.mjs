@@ -162,12 +162,16 @@ export function updateRoom(room, user, action, data) {
     const task = team.tasks.find(t => t.id === data.id);
     if (action === 'submitTask') {
       check(task && task.assignee === user.id, '업무를 맡은 사람만 제출할 수 있어요.');
-      check(!task.submission, '이미 제출한 업무예요.');
+      const previous = task.submission;
+      check(Boolean(previous) === (data.edit === 'true'), previous ? '제출 내용 수정으로 다시 열어 주세요.' : '아직 제출한 내용이 없어요.');
       const text = typeof data.text === 'string' ? data.text.trim() : '';
       const files = data.attachments ?? [];
-      check((text || files.length) && text.length <= 1500, '제출 내용을 1,500자 이내로 작성하거나 파일을 첨부해 주세요.');
+      const attachments = previous?.attachments ?? [];
+      check(attachments.length+files.length <= maxSubmissionFiles, '제출 파일은 최대 3개까지 첨부할 수 있어요.');
+      check((text || files.length || attachments.length) && text.length <= 1500, '제출 내용을 1,500자 이내로 작성하거나 파일을 첨부해 주세요.');
       for (const file of files) updateRoom(room,user,'uploadFile',{...file,team:team.id});
-      task.submission = {text, submittedAt:Date.now(), attachments:files.map(file=>({id:file.file,inline:file.inline}))};
+      task.submission = {text, submittedAt:previous?.submittedAt ?? Date.now(),
+        ...(previous && {updatedAt:Date.now()}), attachments:[...attachments,...files.map(file=>({id:file.file,inline:file.inline}))]};
       task.status = statuses[2];
       return;
     }

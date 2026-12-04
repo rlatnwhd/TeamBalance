@@ -152,7 +152,7 @@ export function Board({room, team, user, open, demo, generating, selectTeam, gen
               </Button>
               {manage && <>
                 <Button icon="edit" onClick={()=>open('task',task)}>업무 수정</Button>
-                <Button className="task-delete-button" aria-label={task.title+' 업무 삭제'} onClick={()=>open('deleteTask',task)}>삭제</Button>
+                <Button className="danger-outline" aria-label={task.title+' 업무 삭제'} onClick={()=>open('deleteTask',task)}>삭제</Button>
               </>}
             </div>
           </article>;

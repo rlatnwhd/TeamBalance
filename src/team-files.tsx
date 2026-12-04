@@ -59,7 +59,7 @@ export function TeamFiles({room, team, user, command}: {
           </span></div>
           <div className="actions">
             <Button icon="download" disabled={busy} aria-label={file.name+' 다운로드'} onClick={()=>download(file)}>다운로드</Button>
-            {file.uploader===user.id && <Button variant="text" className="delete-text" disabled={busy} aria-label={file.name+' 삭제'} onClick={()=>{setError('');setRemoving(file);}}>삭제</Button>}
+            {file.uploader===user.id && <Button className="danger-outline" disabled={busy} aria-label={file.name+' 삭제'} onClick={()=>{setError('');setRemoving(file);}}>삭제</Button>}
           </div>
         </li>)}</ul>}
     </div>

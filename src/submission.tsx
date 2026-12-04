@@ -29,15 +29,15 @@ export function saveDownload(file: SharedFile, bytes: Uint8Array<ArrayBuffer>) {
 
 export interface PendingAttachment {file: File; inline: boolean}
 
-export function SubmissionEditor({attachments, setAttachments, pending}: {
-  attachments: PendingAttachment[]; setAttachments: (files: PendingAttachment[]) => void; pending: boolean;
+export function SubmissionEditor({attachments, setAttachments, pending, initialText='', retainedCount=0}: {
+  attachments: PendingAttachment[]; setAttachments: (files: PendingAttachment[]) => void; pending: boolean; initialText?: string; retainedCount?: number;
 }) {
   const editor = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const [error,setError] = useState('');
   function add(files: File[], inline = false) {
     if (pending || !files.length) return;
-    if (attachments.length+files.length>maxSubmissionFiles || files.some(file=>file.size===0 || file.size>maxSharedFileBytes)) {
+    if (retainedCount+attachments.length+files.length>maxSubmissionFiles || files.some(file=>file.size===0 || file.size>maxSharedFileBytes)) {
       setError('한 번에 최대 3개, 파일당 600KB까지 첨부할 수 있어요.');
       return;
     }
@@ -62,7 +62,7 @@ export function SubmissionEditor({attachments, setAttachments, pending}: {
         <Button disabled={pending} aria-label="기울임" onClick={()=>format('_','_')}><i>I</i></Button>
         <Button disabled={pending} onClick={()=>format('- ')}>목록</Button>
       </div>
-      <textarea ref={editor} id="submission-text" name="text" maxLength={1500} rows={10} disabled={pending}
+      <textarea ref={editor} id="submission-text" name="text" defaultValue={initialText} maxLength={1500} rows={10} disabled={pending}
         placeholder="작업 결과를 작성하세요. 캡처 이미지는 여기에 붙여넣을 수 있어요." onPaste={event=>{
           const images = [...event.clipboardData.files].filter(file=>/^image\/(png|jpeg|webp|gif)$/.test(file.type));
           if (images.length) {event.preventDefault();add(images,true);}

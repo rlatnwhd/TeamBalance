@@ -159,7 +159,7 @@ function App() {
     const message = action==='create' && user?.role==='student' ? '팀방을 만들었어요. 이제 이 방의 팀장이에요.'
       : action==='confirm' ? '분담을 확정하고 업무를 진행판에 등록했어요.'
       : action==='transferLeader' ? '팀장 권한을 넘겼어요.'
-      : action==='submitTask' ? '업무를 제출했어요.'
+      : action==='submitTask' ? data.edit==='true' ? '제출 내용을 수정했어요.' : '업무를 제출했어요.'
       : action==='deleteTask' ? '업무를 삭제했어요.'
       : action==='discard' ? '초안을 삭제했어요.' : '변경 사항을 저장했어요.';
     notify(message);

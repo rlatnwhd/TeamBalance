@@ -18,7 +18,7 @@ export interface Task {
   status: Status;
   createdBy?: string;
   creatorName?: string;
-  submission?: { text: string; submittedAt: number; attachments?: {id:string; inline:boolean}[] };
+  submission?: { text: string; submittedAt: number; updatedAt?: number; attachments?: {id:string; inline:boolean}[] };
 }
 export interface Team { id: string; name: string; tasks: Task[]; draft: Task[] | null; files?: SharedFile[] }
 export interface Room {
