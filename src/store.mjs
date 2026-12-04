@@ -1,7 +1,7 @@
 import { firebaseConfig } from './firebase-config.mjs';
 import { schoolLoginOrigin } from './school-login-config.mjs';
 import { passwordChecks, SignupEmailError } from './registration.mjs';
-import { canPlan, makeRoom, normalizeCode, prepareSharedFiles, removeRoomMember, roomView, updateRoom, validateTasks } from '../functions/domain.mjs';
+import { canPlan, makeRoom, newClassInvite, normalizeCode, prepareSharedFiles, removeRoomMember, roomView, updateRoom, validateTasks } from '../functions/domain.mjs';
 
 const demoUsers = {
   professor:{id:'demo-prof',name:'김교수',role:'professor'},
@@ -128,12 +128,13 @@ function localStore() {
       const code = normalizeCode(data.code);
       if (action === 'create') {
         const room = makeRoom(user,data);
+        if (room.type==='class') room.invite = newClassInvite();
         all[room.code] = room;
         localStorage.setItem(demoKey, JSON.stringify(all));
         emit();
         return {code:room.code};
       }
-      const room = all[code];
+      const room = action==='join' ? Object.values(all).find(room=>room.type==='class' ? room.invite===code : room.code===code) : all[code];
       if (!room) throw new Error('이 코드로 참여할 수 있는 방을 찾지 못했어요.');
       if (action === 'memberProfiles' || action === 'downloadFile') {
         const view = roomView(room,user.id);
@@ -149,7 +150,10 @@ function localStore() {
       const uploads = action==='uploadFile' ? prepareSharedFiles([data]) : action==='submitTask' ? prepareSharedFiles(data.attachments ?? []) : [];
       if (action==='uploadFile') data = {...data,...uploads[0]};
       if (action==='submitTask') data = {...data,attachments:uploads};
-      if (action === 'generate') {
+      if (action === 'issueInvite') {
+        if (room.type!=='class' || room.owner!==user.id) throw new Error('수업을 만든 교수만 초대 코드를 발급할 수 있어요.');
+        room.invite ??= newClassInvite();
+      } else if (action === 'generate') {
         const team = room.teams.find(t => t.id === data.team);
         if (!team || !canPlan(room,user.id,team.id)) throw new Error('분담안을 생성할 권한이 없어요.');
         if (team.draft) throw new Error('기존 분담안을 먼저 검토하세요.');
@@ -168,7 +172,7 @@ function localStore() {
       if (action === 'removeFile' && room.fileContents) delete room.fileContents[data.file];
       localStorage.setItem(demoKey, JSON.stringify(all));
       emit();
-      return {code};
+      return {code:room.code};
     }
   };
 }

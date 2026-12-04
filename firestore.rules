@@ -56,6 +56,10 @@ service cloud.firestore {
       allow create, update, delete: if isRoomWriter();
     }
 
+    match /classInvites/{invite} {
+      allow create, delete: if isRoomWriter();
+    }
+
     function isRoomWriter() {
       return request.auth != null && request.auth.uid == '__teambalance_room_writer' &&
         request.auth.token.teamBalanceRoomWriter == true;

@@ -2,7 +2,7 @@ import { initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { defineSecret, defineString } from 'firebase-functions/params';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
-import { canPlan, makeRoom, normalizeCode, roomView, updateRoom, validCode, validateTasks } from './domain.mjs';
+import { canPlan, makeRoom, newClassInvite, normalizeCode, roomView, updateRoom, validClassInvite, validCode, validateTasks } from './domain.mjs';
 
 initializeApp();
 const db = getFirestore();
@@ -41,19 +41,31 @@ export const workspace = onCall(location, async req => {
     if (action === 'create') {
       const room = makeRoom(user, data);
       const ref = db.collection('rooms').doc(room.code);
+      if (room.type==='class') room.invite = newClassInvite();
       await db.runTransaction(async tx => {
         if ((await tx.get(ref)).exists) throw new Error('새 코드를 발급하지 못했어요. 다시 시도하세요.');
+        if (room.invite) tx.create(db.collection('classInvites').doc(room.invite),{code:room.code});
         writeRoom(tx, ref, room);
       });
       return {code:room.code};
     }
-    const code = normalizeCode(data.code);
-    if (!validCode(code)) throw new Error('10자리 초대 코드를 확인하세요.');
+    const enteredCode = normalizeCode(data.code);
+    const invite = action==='join' && validClassInvite(enteredCode);
+    const code = invite ? (await db.collection('classInvites').doc(enteredCode).get()).data()?.code ?? '' : enteredCode;
+    if (!validCode(code)) throw new Error('초대 코드를 확인하세요.');
     const ref = db.collection('rooms').doc(code);
     await db.runTransaction(async tx => {
       const room = (await tx.get(ref)).data();
       if (!room) throw new Error('이 코드로 참여할 수 있는 방을 찾지 못했어요.');
-      updateRoom(room, user, action, data);
+      if (action==='join' && room.type==='class' && (!invite || room.invite!==enteredCode)) {
+        throw new Error('교수에게 받은 새 수업방 초대 코드를 입력해 주세요.');
+      }
+      if (action==='issueInvite') {
+        if (room.type!=='class' || room.owner!==user.id) throw new Error('수업을 만든 교수만 초대 코드를 발급할 수 있어요.');
+        if (room.invite) return;
+        room.invite = newClassInvite();
+        tx.create(db.collection('classInvites').doc(room.invite),{code:room.code});
+      } else updateRoom(room, user, action, data);
       writeRoom(tx, ref, room);
     });
     return {code};

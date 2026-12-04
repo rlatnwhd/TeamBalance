@@ -106,7 +106,7 @@ export function RoomDialog({state, user, demo, close, submit, fileCommand}: {
       title = '과제 안내'; content = <><p className="brief">{room?.assignment}</p><Due date={room?.deadline ?? ''} /></>; break;
     case 'join':
       title = '코드로 참여'; label = '참여';
-      content = <Field label="초대 코드"><input name="code" required maxLength={16} autoComplete="off" autoCapitalize="characters" placeholder="초대 코드 10자리" /></Field>;
+      content = <Field label="초대 코드"><input name="code" required maxLength={20} autoComplete="off" autoCapitalize="characters" placeholder="받은 초대 코드를 입력하세요" /></Field>;
       break;
     case 'policy':
       title = '팀 배정 설정';

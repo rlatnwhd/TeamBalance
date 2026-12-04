@@ -4,7 +4,9 @@ const clean = (value, limit) => typeof value === 'string' ? value.trim().slice(0
 const check = (ok, message) => { if (!ok) throw new Error(message); };
 const number = (value, min, max) => Math.min(max, Math.max(min, Number(value) || min));
 const group = id => ({ id, name: id === 't1' ? '1팀' : id.slice(1) + '팀', tasks: [], draft: null });
-const roomCode = () => Array.from(crypto.getRandomValues(new Uint8Array(10)), n => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[n % 32]).join('');
+const roomCode = (length=10) => Array.from(crypto.getRandomValues(new Uint8Array(length)), n => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[n % 32]).join('');
+export const newClassInvite = () => roomCode(14);
+export const validClassInvite = code => /^[A-Z2-9]{14}$/.test(code);
 export const validCode = code => /^[A-Z2-9]{10}$/.test(code);
 export const normalizeCode = code => clean(code, 32).toUpperCase().replace(/[\s-]/g, '');
 export const maxSharedFileBytes = 600 * 1024;
@@ -52,6 +54,7 @@ export function roomView(room, uid) {
   return {
     code: room.code, title: room.title, assignment: room.assignment, deadline: room.deadline,
     type: room.type, mode: room.mode, owner, teacher, self: self || null, teams,
+    ...(teacher && room.invite ? {invite:room.invite} : {}),
     members: members.map(member => ({...member, leader: !!member.team && teamLeader(room, member.team)?.id === member.id})),
     options: room.teams.map(({id,name}) => ({id,name}))
   };

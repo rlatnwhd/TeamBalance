@@ -224,7 +224,7 @@ function App() {
     <Workspace user={user} rooms={rooms} room={room} tab={tab} demo={store.demo} error={session.error} open={open} navigate={navigate}
       profile={()=>setAccountDialog('profile')} logout={()=>setAccountDialog('logout')}>
       {tab==='rooms' ? <ProjectList rooms={rooms} select={id=>navigate('overview',id)} /> : <>
-        <ProjectHeader room={room} tab={tab} go={navigate} copy={copy} />
+        <ProjectHeader room={room} tab={tab} go={navigate} copy={copy} issueInvite={()=>void update('issueInvite',{})} />
         {board && tab==='overview' && <Overview board={board} store={store} showTeam={selectTeam} go={navigate} />}
         {board && tab==='board' && <div className="wide"><Board key={teamKey} {...board} /></div>}
         {room && tab==='members' && <Roster key={room.code} room={room} user={user} open={open} assign={(member,team)=>update('assign',{member,team})} />}

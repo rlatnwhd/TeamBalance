@@ -26,6 +26,7 @@ export interface Team { id: string; name: string; tasks: Task[]; draft: Task[] |
 export interface Room {
   title: string;
   code: string;
+  invite?: string;
   assignment: string;
   deadline: string;
   type: 'class' | 'independent';

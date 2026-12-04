@@ -1,7 +1,7 @@
-import { makeRoom, normalizeCode, prepareSharedFiles, removeRoomMember, roomView, updateRoom, validCode } from '../functions/domain.mjs';
+import { makeRoom, newClassInvite, normalizeCode, prepareSharedFiles, removeRoomMember, roomView, updateRoom, validClassInvite, validCode } from '../functions/domain.mjs';
 
 export const roomWriterUid = '__teambalance_room_writer';
-const actions = new Set(['create','join','assignment','profile','policy','assign','choose','shuffle','submitTask','task','deleteTask','confirm','discard','transferLeader','uploadFile','removeFile','downloadFile','memberProfiles']);
+const actions = new Set(['create','join','issueInvite','assignment','profile','policy','assign','choose','shuffle','submitTask','task','deleteTask','confirm','discard','transferLeader','uploadFile','removeFile','downloadFile','memberProfiles']);
 
 function encode(value) {
   if (value === null) return {nullValue:null};
@@ -44,8 +44,11 @@ export async function roomCommand(input, uid, verified, database) {
   }
   if (user.role==='professor' && !verified) return {status:403,error:'이메일 인증을 마친 뒤 다시 로그인하세요.'};
   const {action,...data} = input;
-  const code = normalizeCode(data.code);
-  if (action!=='create' && !validCode(code)) return {status:400,error:'10자리 초대 코드를 확인해 주세요.'};
+  const enteredCode = normalizeCode(data.code);
+  const invite = action==='join' && validClassInvite(enteredCode);
+  const linked = invite ? await database.read('classInvites/'+enteredCode) : null;
+  const code = invite ? linked?.fields?.code?.stringValue ?? '' : enteredCode;
+  if (action!=='create' && !validCode(code)) return {status:400,error:'초대 코드를 다시 확인해 주세요.'};
 
   if (action==='memberProfiles' || action==='downloadFile') {
     const document = await database.read('rooms/'+code);
@@ -80,12 +83,21 @@ export async function roomCommand(input, uid, verified, database) {
     const previous = action==='create' ? null : await database.read('rooms/'+code);
     if (action!=='create' && !previous) return {status:404,error:'이 초대 코드로 참여할 수 있는 방을 찾지 못했어요.'};
     let room;
+    let issued;
     try {
       if (previous) {
         room = decodeFields(previous.fields);
-        updateRoom(room,user,action,data);
+        if (action==='join' && room.type==='class' && (!invite || room.invite!==enteredCode)) {
+          return {status:404,error:'교수에게 받은 새 수업방 초대 코드를 입력해 주세요.'};
+        }
+        if (action==='issueInvite') {
+          if (room.type!=='class' || room.owner!==uid) return {status:403,error:'수업을 만든 교수만 초대 코드를 발급할 수 있어요.'};
+          if (room.invite) return {status:200,code:room.code};
+          room.invite = issued = newClassInvite();
+        } else updateRoom(room,user,action,data);
       } else {
         room = makeRoom(user,data);
+        if (room.type==='class') room.invite = issued = newClassInvite();
       }
     } catch (error) {
       return {status:400,error:error?.constructor===Error ? error.message : '입력한 내용을 다시 확인해 주세요.'};
@@ -95,6 +107,7 @@ export async function roomCommand(input, uid, verified, database) {
       return {status:400,error:'이 방에 저장할 수 있는 자료 용량을 초과했어요.'};
     }
     const writes = [write(database,'rooms/'+room.code,room,previous),...Array.from(members(room),member=>progress(database,room,member))];
+    if (issued) writes.push(write(database,'classInvites/'+issued,{code:room.code},null));
     for (const file of uploads) writes.push(write(database,filePath(code,file.file),{content:file.content},null));
     if (action==='removeFile') writes.push(remove(database,filePath(code,data.file)));
     if (action==='create' || action==='join') writes.push(write(database,'roomAccess/'+uid,{blocked:false},access));
@@ -123,6 +136,7 @@ export async function prepareAccountDeletion(uid,database) {
             writes.push(write(database,roomPath,room,previous),...Array.from(members(room),member=>progress(database,room,member)));
           } else {
             writes = [remove(database,roomPath,previous),...Array.from(participants,member=>remove(database,'accounts/'+member+'/rooms/'+code))];
+            if (room.invite) writes.push(remove(database,'classInvites/'+room.invite));
             for (const team of room.teams) {
               for (const file of team.files ?? []) writes.push(remove(database,filePath(code,file.id)));
             }

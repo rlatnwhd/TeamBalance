@@ -46,14 +46,17 @@ export function Workspace({user, rooms, room, tab, demo, error, open, navigate, 
   </div>;
 }
 
-export function ProjectHeader({room, tab, go, copy}: {room?: Room; tab: Tab; go: (tab: Tab)=>void; copy: (code: string) => void}) {
+export function ProjectHeader({room, tab, go, copy, issueInvite}: {room?: Room; tab: Tab; go: (tab: Tab)=>void; copy: (code: string) => void; issueInvite:()=>void}) {
+  const invite = room?.type==='class' ? room.invite : room?.code;
   return <>
     <section className="project-header"><div>
       <div className="project-kind"><Icon name={room?.type==='class' ? 'book' : 'folder'} />{room?.type==='class' ? '수업 프로젝트' : room ? '독립 팀 프로젝트' : '프로젝트 작업실'}</div>
       <h1>{room?.title ?? '팀 프로젝트를 시작하세요'}</h1>
       {room ? <p className="project-meta"><Icon name="calendar" /> 제출 마감 {dateLabel(room.deadline)}{room.type==='independent' && room.owner && <span className="leader-label">팀장</span>}</p>
         : <p className="project-meta">새 방을 만들거나 초대 코드로 참여하세요.</p>}
-    </div>{room && <Button className="invite-button" icon="copy" aria-label={`초대 코드 ${room.code} 복사`} onClick={()=>copy(room.code)}>초대 코드 <b>{room.code}</b></Button>}</section>
+    </div>{room && (room.type==='independent' || room.teacher) && (invite
+      ? <Button className="invite-button" icon="copy" aria-label={`초대 코드 ${invite} 복사`} onClick={()=>copy(invite)}>초대 코드 <b>{invite}</b></Button>
+      : <Button className="invite-button" icon="key" onClick={issueInvite}>초대 코드 발급</Button>)}</section>
     {room && <nav className="project-nav" aria-label="선택한 프로젝트">
       {navigation.map(item=><button key={item.tab} type="button" aria-current={tab===item.tab?'page':undefined} onClick={()=>go(item.tab)}><Icon name={item.icon} />{item.tab==='members' && room.teacher?'팀 구성':item.label}</button>)}
     </nav>}
