@@ -7,6 +7,8 @@ export interface User { id: string; name: string; role: Role; displayName?: stri
 export interface ProfileUpdate { displayName: string; avatar: string }
 export interface Member { id: string; name: string; team: string; hours: number; skills: string; leader?: boolean; displayName?: string; avatar?: string }
 export interface SharedFile { id: string; name: string; size: number; uploader: string; createdAt: number }
+export interface ChatChannel { code: string; team: string; peer?: string }
+export interface ChatMessage { id: string; sender: string; text: string; createdAt: number }
 export interface Task {
   id: string;
   title: string;
@@ -43,6 +45,8 @@ export interface Store {
   logout(): Promise<void>;
   updateProfile(data: ProfileUpdate): Promise<void>;
   deleteAccount(password: string): Promise<void>;
+  watchChat(channel: ChatChannel, listener: (messages: ChatMessage[], error?: string) => void): () => void;
+  sendChat(channel: ChatChannel, text: string): Promise<void>;
   command(action: string, data: Record<string, unknown>): Promise<{ code: string; profiles?: Record<string, Partial<ProfileUpdate>>; content?: string }>;
 }
 export interface AuthRequest {

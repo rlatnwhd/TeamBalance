@@ -225,7 +225,7 @@ function App() {
       profile={()=>setAccountDialog('profile')} logout={()=>setAccountDialog('logout')}>
       {tab==='rooms' ? <ProjectList rooms={rooms} select={id=>navigate('overview',id)} /> : <>
         <ProjectHeader room={room} tab={tab} go={navigate} copy={copy} />
-        {board && tab==='overview' && <Overview board={board} showTeam={selectTeam} go={navigate} />}
+        {board && tab==='overview' && <Overview board={board} store={store} showTeam={selectTeam} go={navigate} />}
         {board && tab==='board' && <div className="wide"><Board key={teamKey} {...board} /></div>}
         {room && tab==='members' && <Roster key={room.code} room={room} user={user} open={open} assign={(member,team)=>update('assign',{member,team})} />}
         {!room && rooms.length>0 && <div className="wide"><ProjectList rooms={rooms} select={id=>navigate('overview',id)} /></div>}

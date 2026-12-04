@@ -11,6 +11,14 @@ const demoKey = 'teambalance:workspace:v1';
 const sessionKey = 'teambalance:session:v1';
 const demoCode = 'TBWORK2626';
 const demoProfilesKey = 'teambalance:profiles:v1';
+const chatKey = 'teambalance:chat:';
+
+function chatPath(uid,{code,team,peer}) {
+  const base = ['rooms',code,'teams',team];
+  if (!peer) return [...base,'messages'];
+  const [first,second] = [uid,peer].sort();
+  return [...base,'direct',first,'peers',second,'messages'];
+}
 
 function seed() {
   const room = makeRoom(demoUsers.professor, {
@@ -51,9 +59,32 @@ function localStore() {
   function emit() {
     observer?.(user, user ? Object.values(rooms()).map(room => roomView(room,user.id)).filter(Boolean) : []);
   }
+  function demoChatKey(channel) {
+    const room = user && rooms()[channel.code];
+    const view = room && roomView(room,user.id);
+    if (!view?.self || view.self.team!==channel.team || (channel.peer && !view.members.some(member=>member.id===channel.peer && member.id!==user.id))) {
+      throw new Error('이 대화에 접근할 수 없어요.');
+    }
+    return chatKey+chatPath(user.id,channel).join('/');
+  }
   window.addEventListener('storage', event => { if (event.key === demoKey) emit(); });
   return {
     demo:true,
+    watchChat(channel,listener) {
+      const key = demoChatKey(channel);
+      const read = ()=>listener(JSON.parse(localStorage.getItem(key) ?? '[]'));
+      const storage = event=>{if (event.key===key) read();};
+      window.addEventListener('storage',storage);
+      read();
+      return ()=>window.removeEventListener('storage',storage);
+    },
+    async sendChat(channel,text) {
+      const key = demoChatKey(channel);
+      const messages = JSON.parse(localStorage.getItem(key) ?? '[]');
+      messages.push({id:crypto.randomUUID(),sender:user.id,text,createdAt:Date.now()});
+      localStorage.setItem(key,JSON.stringify(messages.slice(-50)));
+      window.dispatchEvent(new StorageEvent('storage',{key}));
+    },
     watch(listener) { observer = listener; emit(); return () => { observer = undefined; }; },
     async login(data) {
       if (data.method === 'school') throw new Error('실제 학번 로그인은 Firebase와 학번 로그인 서버 연결 후 사용할 수 있어요.');
@@ -174,6 +205,22 @@ async function firebaseStore() {
   });
   return {
     demo:false,
+    watchChat(channel,listener) {
+      const uid = identity.currentUser?.uid;
+      if (!uid) { listener([],'로그인한 뒤 채팅을 이용해 주세요.'); return ()=>{}; }
+      const messages = fs.collection(db,...chatPath(uid,channel));
+      return fs.onSnapshot(fs.query(messages,fs.orderBy('createdAt','desc'),fs.limit(50)),snapshot=>{
+        listener(snapshot.docs.map(doc=>{
+          const {sender,text,createdAt} = doc.data({serverTimestamps:'estimate'});
+          return {id:doc.id,sender,text,createdAt:createdAt?.toMillis() ?? Date.now()};
+        }).reverse());
+      },()=>listener([],'채팅을 불러오지 못했어요. 팀 소속을 확인해 주세요.'));
+    },
+    async sendChat(channel,text) {
+      const uid = identity.currentUser?.uid;
+      if (!uid) throw new Error('로그인한 뒤 채팅을 이용해 주세요.');
+      await fs.addDoc(fs.collection(db,...chatPath(uid,channel)),{sender:uid,text,createdAt:fs.serverTimestamp()});
+    },
     watch(listener) {
       observer = listener;
       if (ready) subscribe();

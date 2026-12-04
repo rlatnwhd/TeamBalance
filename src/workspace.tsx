@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { modes } from '../functions/domain.mjs';
 import { Avatar, Brand, Button, Field, Icon, PanelHead, Progress, type IconName } from './ui';
 import { TeamFiles } from './team-files';
+import { TeamChat } from './team-chat';
 import { canManage, completed, completion, dateLabel, displayName, isTeamLeader, memberName, membersOf, taskCreator, type Room, type Store, type Tab, type Task, type Team, type User } from './model';
 import './workspace.css';
 
@@ -163,11 +164,15 @@ export function Board({room, team, user, open, demo, generating, selectTeam, gen
   </section>;
 }
 
-export function Overview({board, showTeam, go}: {board: BoardProps; showTeam: (id: string)=>void; go: (tab: Tab)=>void}) {
-  const {room, team, open} = board;
+export function Overview({board, store, showTeam, go}: {board: BoardProps; store:Store; showTeam: (id: string)=>void; go: (tab: Tab)=>void}) {
+  const {room, team, open, user} = board;
   return <><Stats room={room} team={room.teacher ? undefined : team} /><div className="grid">
     {room.teacher ? <div className="main-stack"><TeamTable room={room} showTeam={showTeam} showMembers={()=>go('members')} /><Recent room={room} onOpen={()=>go('board')} /></div> : <Board key={team?.id} {...board} />}
-    <div className="side-stack"><Assignment room={room} open={open} />{room.type==='class' && <TeamPolicy room={room} open={open} />}</div>
+    <div className="side-stack">
+      <Assignment room={room} open={open} />
+      {team && room.self?.team===team.id && <TeamChat key={room.code+'/'+team.id} room={room} team={team} user={user} store={store} />}
+      {room.type==='class' && <TeamPolicy room={room} open={open} />}
+    </div>
   </div></>;
 }
 

@@ -35,6 +35,14 @@ service cloud.firestore {
       match /files/{file} {
         allow create, delete: if isRoomWriter();
       }
+      match /teams/{team}/messages/{message} {
+        allow get, list: if request.auth != null && inChatTeam(request.auth.uid, code, team);
+        allow create: if request.auth != null && inChatTeam(request.auth.uid, code, team) && validChatMessage();
+      }
+      match /teams/{team}/direct/{first}/peers/{second}/messages/{message} {
+        allow get, list: if canUseDirectChat(code, team, first, second);
+        allow create: if canUseDirectChat(code, team, first, second) && validChatMessage();
+      }
     }
 
     match /roomAccess/{uid} {
@@ -44,6 +52,25 @@ service cloud.firestore {
     function isRoomWriter() {
       return request.auth != null && request.auth.uid == '__teambalance_room_writer' &&
         request.auth.token.teamBalanceRoomWriter == true;
+    }
+
+    function inChatTeam(uid, code, team) {
+      let room = get(/databases/$(database)/documents/accounts/$(uid)/rooms/$(code)).data;
+      return room.self != null && room.self.team == team;
+    }
+
+    function canUseDirectChat(code, team, first, second) {
+      return request.auth != null && first != second &&
+        (request.auth.uid == first || request.auth.uid == second) &&
+        inChatTeam(first, code, team) && inChatTeam(second, code, team);
+    }
+
+    function validChatMessage() {
+      let message = request.resource.data;
+      return message.keys().hasOnly(['sender', 'text', 'createdAt']) &&
+        message.sender == request.auth.uid && message.text is string &&
+        message.text.size() <= 1000 && message.text.matches('(?s).*[^\\s].*') &&
+        message.createdAt == request.time;
     }
 
     function textWithin(value, limit) {
