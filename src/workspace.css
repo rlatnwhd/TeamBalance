@@ -166,3 +166,17 @@
 .task-detail-section h3 { margin: 0 0 6px; font-size: .92rem; }
 .task-detail-section p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .task-detail-section small { display: block; margin-top: 8px; }
+.task .task-delete-button { color: #ad3038; border-color: #ecc4c7; background: #fff8f8; }
+.task .task-delete-button:hover { background: #fce9ea; }
+.submission-editor { display: grid; gap: 10px; }
+.submission-writing { overflow: hidden; border: 1px solid #cfd8e7; border-radius: 10px; }
+.submission-toolbar { display: flex; gap: 6px; padding: 8px; background: #f4f6fa; border-bottom: 1px solid #dce3ed; }
+.submission-toolbar .btn { min-height: 32px; padding: 4px 10px; }
+.submission-writing textarea { display: block; width: 100%; min-height: 220px; padding: 14px; border: 0; border-radius: 0; resize: vertical; }
+.submission-writing textarea:focus-visible { outline-offset: -3px; }
+.submission-drop { display: grid; justify-items: center; gap: 8px; padding: 18px 10px; border: 1px dashed #a6b5cb; border-radius: 10px; text-align: center; }
+.submission-drop small { color: #586681; }
+.submission-attachments { display: grid; gap: 8px; list-style: none; padding: 0; margin: 0; }
+.submission-attachments:not(:empty) { margin-top: 8px; }
+.submission-attachments li { display: grid; justify-items: start; gap: 7px; min-width: 0; padding: 8px; border-radius: 8px; background: #f3f6fb; overflow-wrap: anywhere; }
+.submission-attachments img { max-width: 100%; max-height: 300px; object-fit: contain; border-radius: 6px; }

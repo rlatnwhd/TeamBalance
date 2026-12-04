@@ -1,4 +1,4 @@
-import { makeRoom, maxSharedFileBytes, normalizeCode, removeRoomMember, roomView, updateRoom, validCode } from '../functions/domain.mjs';
+import { makeRoom, normalizeCode, prepareSharedFiles, removeRoomMember, roomView, updateRoom, validCode } from '../functions/domain.mjs';
 
 export const roomWriterUid = '__teambalance_room_writer';
 const actions = new Set(['create','join','assignment','profile','policy','assign','choose','shuffle','submitTask','task','deleteTask','confirm','discard','transferLeader','uploadFile','removeFile','downloadFile','memberProfiles']);
@@ -64,15 +64,15 @@ export async function roomCommand(input, uid, verified, database) {
     const blob = file && await database.read(filePath(code,file.id));
     return blob ? {status:200,content:decodeFields(blob.fields).content} : {status:404,error:'파일을 찾을 수 없어요.'};
   }
-  if (action==='uploadFile') {
+  let uploads = [];
+  if (action==='uploadFile' || action==='submitTask') {
     try {
-      if (typeof data.content!=='string' || data.content.length > Math.ceil(maxSharedFileBytes/3)*4 ||
-          !/^[A-Za-z0-9+/]+={0,2}$/.test(data.content) || atob(data.content).length!==data.size) throw new Error();
+      uploads = prepareSharedFiles(action==='uploadFile' ? [data] : data.attachments ?? []);
     } catch {
-      return {status:400,error:'600KB 이하의 파일을 선택해 주세요.'};
+      return {status:400,error:'파일은 최대 3개, 각각 600KB 이하로 첨부할 수 있어요.'};
     }
-    data.file = crypto.randomUUID();
-    data.createdAt = Date.now();
+    if (action==='uploadFile') Object.assign(data,uploads[0]);
+    else data.attachments = uploads;
   }
   for (let attempt=0;attempt<4;attempt++) {
     const access = await database.read('roomAccess/'+uid);
@@ -95,7 +95,7 @@ export async function roomCommand(input, uid, verified, database) {
       return {status:400,error:'이 방에 저장할 수 있는 자료 용량을 초과했어요.'};
     }
     const writes = [write(database,'rooms/'+room.code,room,previous),...Array.from(members(room),member=>progress(database,room,member))];
-    if (action==='uploadFile') writes.push(write(database,filePath(code,data.file),{content:data.content},null));
+    for (const file of uploads) writes.push(write(database,filePath(code,file.file),{content:file.content},null));
     if (action==='removeFile') writes.push(remove(database,filePath(code,data.file)));
     if (action==='create' || action==='join') writes.push(write(database,'roomAccess/'+uid,{blocked:false},access));
     if (await database.commit(writes)) return {status:200,code:room.code};

@@ -151,8 +151,8 @@ export function Board({room, team, user, open, demo, generating, selectTeam, gen
                 {task.submission ? '제출 내용 보기' : task.assignee===user.id ? '업무 열기 · 제출' : '업무 보기'}
               </Button>
               {manage && <>
-                <Button variant="text" onClick={()=>open('task',task)}>업무 수정</Button>
-                <Button variant="text" className="delete-text" aria-label={task.title+' 업무 삭제'} onClick={()=>open('deleteTask',task)}>삭제</Button>
+                <Button icon="edit" onClick={()=>open('task',task)}>업무 수정</Button>
+                <Button className="task-delete-button" aria-label={task.title+' 업무 삭제'} onClick={()=>open('deleteTask',task)}>삭제</Button>
               </>}
             </div>
           </article>;

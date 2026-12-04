@@ -1,7 +1,7 @@
 import { firebaseConfig } from './firebase-config.mjs';
 import { schoolLoginOrigin } from './school-login-config.mjs';
 import { passwordChecks, SignupEmailError } from './registration.mjs';
-import { canPlan, makeRoom, normalizeCode, removeRoomMember, roomView, updateRoom, validateTasks } from '../functions/domain.mjs';
+import { canPlan, makeRoom, normalizeCode, prepareSharedFiles, removeRoomMember, roomView, updateRoom, validateTasks } from '../functions/domain.mjs';
 
 const demoUsers = {
   professor:{id:'demo-prof',name:'김교수',role:'professor'},
@@ -109,7 +109,9 @@ function localStore() {
         if (!file) throw new Error('파일을 찾을 수 없어요.');
         return {code,content:room.fileContents?.[file.id]};
       }
-      if (action === 'uploadFile') data = {...data,file:crypto.randomUUID(),createdAt:Date.now()};
+      const uploads = action==='uploadFile' ? prepareSharedFiles([data]) : action==='submitTask' ? prepareSharedFiles(data.attachments ?? []) : [];
+      if (action==='uploadFile') data = {...data,...uploads[0]};
+      if (action==='submitTask') data = {...data,attachments:uploads};
       if (action === 'generate') {
         const team = room.teams.find(t => t.id === data.team);
         if (!team || !canPlan(room,user.id,team.id)) throw new Error('분담안을 생성할 권한이 없어요.');
@@ -125,7 +127,7 @@ function localStore() {
           return {title:part.slice(0,55),details:part,assignee:member.id,hours,reason:'체험용 가용 시간 기준 배정'};
         }),room,team.id);
       } else updateRoom(room,user,action,data);
-      if (action === 'uploadFile') (room.fileContents ??= {})[data.file] = data.content;
+      for (const file of uploads) (room.fileContents ??= {})[file.file] = file.content;
       if (action === 'removeFile' && room.fileContents) delete room.fileContents[data.file];
       localStorage.setItem(demoKey, JSON.stringify(all));
       emit();

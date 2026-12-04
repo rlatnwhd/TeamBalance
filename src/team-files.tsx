@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { maxSharedFileBytes, maxSharedFiles } from '../functions/domain.mjs';
 import { Button, Icon, PanelHead } from './ui';
+import { encodeFile, readSharedFile, saveDownload } from './submission';
 import { dateTimeLabel, errorMessage, memberName, type Room, type SharedFile, type Store, type Team, type User } from './model';
 
 export function TeamFiles({room, team, user, command}: {
@@ -31,27 +32,12 @@ export function TeamFiles({room, team, user, command}: {
   function upload(file: File) {
     void run(async()=>{
       if (file.size < 1 || file.size > maxSharedFileBytes) throw new Error('600KB 이하의 비어 있지 않은 파일을 선택해 주세요.');
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      let binary = '';
-      for (let offset=0; offset<bytes.length; offset+=8192) {
-        binary += String.fromCharCode(...bytes.subarray(offset,offset+8192));
-      }
-      await command('uploadFile',{name:file.name,size:file.size,content:btoa(binary)});
+      await command('uploadFile',await encodeFile(file));
       setNotice('팀 자료를 올렸어요.');
     });
   }
   function download(file: SharedFile) {
-    void run(async()=>{
-      const {content} = await command('downloadFile',{file:file.id});
-      if (!content) throw new Error('파일을 찾을 수 없어요.');
-      const bytes = Uint8Array.from(atob(content),char=>char.charCodeAt(0));
-      const url = URL.createObjectURL(new Blob([bytes],{type:'application/octet-stream'}));
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = file.name;
-      link.click();
-      window.setTimeout(()=>URL.revokeObjectURL(url),30000);
-    });
+    void run(async()=>saveDownload(file,await readSharedFile(command,file)));
   }
 
   return <section className="team-files">

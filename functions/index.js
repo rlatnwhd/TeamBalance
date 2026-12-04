@@ -33,6 +33,9 @@ async function getUser(req) {
 export const workspace = onCall(location, async req => {
   if (!req.auth) throw new HttpsError('unauthenticated', '로그인이 필요해요.');
   const { action, ...data } = req.data || {};
+  if (['uploadFile','removeFile','downloadFile'].includes(action) || (action==='submitTask' && data.attachments?.length)) {
+    throw new HttpsError('failed-precondition', '첨부파일이 있는 작업은 팀 자료실 서버를 이용해 주세요.');
+  }
   const user = await getUser(req);
   try {
     if (action === 'create') {

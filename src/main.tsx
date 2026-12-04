@@ -216,6 +216,9 @@ function App() {
     room,team,user,open,demo:store.demo,generating:generating===teamKey && !!teamKey,selectTeam,generate,
     fileCommand:(action,data)=>command(action,data,room,team)
   };
+  const dialogState = modal?.kind==='submitTask' && modal.room?.code===room?.code && modal.team?.id===team?.id
+    ? {...modal, room, team, task:team?.tasks.find(task=>task.id===modal.task?.id)}
+    : modal;
 
   return <>
     <Workspace user={user} rooms={rooms} room={room} tab={tab} demo={store.demo} error={session.error} open={open} navigate={navigate}
@@ -228,7 +231,8 @@ function App() {
         {!room && rooms.length>0 && <div className="wide"><ProjectList rooms={rooms} select={id=>navigate('overview',id)} /></div>}
       </>}
     </Workspace>
-    {modal && <RoomDialog state={modal} user={user} demo={store.demo} close={()=>setModal(undefined)} submit={submit} />}
+    {dialogState && <RoomDialog state={dialogState} user={user} demo={store.demo} close={()=>setModal(undefined)} submit={submit}
+      fileCommand={(action,data)=>command(action,data,dialogState.room,dialogState.team)} />}
     {accountDialog && <ProfileDialog key={accountDialog} kind={accountDialog} user={user} demo={store.demo}
       onClose={()=>setAccountDialog(undefined)} onDeleteClick={()=>setAccountDialog('delete')}
       save={async data=>{await store.updateProfile(data);notify('프로필을 저장했어요.');}}

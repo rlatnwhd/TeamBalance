@@ -3,7 +3,8 @@ import { modes } from '../functions/domain.mjs';
 import { Button, Field, Progress } from './ui';
 import { Due, type ModalKind } from './workspace';
 import { validateForm } from './form-validation';
-import { dateLabel, dateTimeLabel, displayName, errorMessage, memberName, membersOf, taskCreator, type Room, type Task, type Team, type User } from './model';
+import { encodeFile, SubmissionAttachment, SubmissionEditor, SubmissionText, type PendingAttachment } from './submission';
+import { dateLabel, dateTimeLabel, displayName, errorMessage, memberName, membersOf, taskCreator, type Room, type Store, type Task, type Team, type User } from './model';
 
 function AssignmentFields({room, report}: {room?: Room; report: (value: string)=>void}) {
   const [assignment,setAssignment] = useState(room?.assignment ?? '');
@@ -61,13 +62,15 @@ function DraftFields({room,team,demo}: {room: Room; team: Team; demo: boolean}) 
 
 export interface DialogState { kind: ModalKind; room?: Room; team?: Team; task?: Task }
 
-export function RoomDialog({state, user, demo, close, submit}: {
+export function RoomDialog({state, user, demo, close, submit, fileCommand}: {
   state: DialogState; user: User; demo: boolean; close: ()=>void;
   submit: (action: string, data: Record<string,unknown>) => Promise<void>;
+  fileCommand: Store['command'];
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [failure,setFailure] = useState('');
   const [pending,setPending] = useState(false);
+  const [attachments,setAttachments] = useState<PendingAttachment[]>([]);
   const {kind,room,team,task} = state;
   const professor = user.role==='professor';
   const canSubmitTask = kind==='submitTask' && task?.assignee===user.id && !task.submission;
@@ -139,10 +142,15 @@ export function RoomDialog({state, user, demo, close, submit}: {
         </div>
         {task.details && <section className="task-detail-section"><h3>업무 안내</h3><p>{task.details}</p></section>}
         {task.submission ? <section className="task-detail-section">
-          <h3>제출 내용</h3><p>{task.submission.text}</p><small className="muted">{dateTimeLabel(task.submission.submittedAt)} 제출</small>
+          <h3>제출 내용</h3><SubmissionText text={task.submission.text} />
+          <ul className="submission-attachments">{task.submission.attachments?.map(attachment=>{
+            const file = team?.files?.find(entry=>entry.id===attachment.id);
+            return file && <SubmissionAttachment key={file.id} file={file} inline={attachment.inline} command={fileCommand} />;
+          })}</ul>
+          <small className="muted">{dateTimeLabel(task.submission.submittedAt)} 제출</small>
         </section> : canSubmitTask ? <>
           <input type="hidden" name="id" value={task.id} />
-          <Field label="제출 내용"><textarea name="text" required maxLength={1500} rows={6} placeholder="작업 결과를 작성해 주세요." /></Field>
+          <SubmissionEditor attachments={attachments} setAttachments={setAttachments} pending={pending} />
           <p className="muted">제출하면 업무가 완료로 바뀌어요.</p>
         </> : <p className="muted">아직 제출된 내용이 없어요.</p>}
       </>;
@@ -163,7 +171,10 @@ export function RoomDialog({state, user, demo, close, submit}: {
   async function perform(action: string, data: Record<string,unknown>) {
     setFailure('');
     setPending(true);
-    try { await submit(action,data); }
+    try {
+      if (action==='submitTask') data.attachments = await Promise.all(attachments.map(async({file,inline})=>({...await encodeFile(file),inline})));
+      await submit(action,data);
+    }
     catch (error) { setFailure(errorMessage(error)); }
     finally { setPending(false); }
   }
@@ -176,12 +187,16 @@ export function RoomDialog({state, user, demo, close, submit}: {
     }
     const fields = new FormData(event.currentTarget);
     const data: Record<string,unknown> = Object.fromEntries(fields);
+    if (kind==='submitTask' && !String(data.text ?? '').trim() && !attachments.length) {
+      setFailure('제출 내용을 작성하거나 파일을 첨부해 주세요.');
+      return;
+    }
     if (kind==='draft') data.tasks = team?.draft?.map((item,index)=>({
       ...item,title:fields.get('title-'+index),assignee:fields.get('assignee-'+index),hours:fields.get('hours-'+index)
     }));
     void perform(kind==='draft' ? 'confirm' : kind,data);
   }
-  return <dialog id="dialog" ref={ref} className={kind==='draft' ? 'large' : undefined} aria-labelledby="dialog-title" onCancel={event=>{event.preventDefault();if(!pending) close();}}>
+  return <dialog id="dialog" ref={ref} className={kind==='draft' || kind==='submitTask' ? 'large' : undefined} aria-labelledby="dialog-title" onCancel={event=>{event.preventDefault();if(!pending) close();}}>
     <div className="dialog-head"><h2 id="dialog-title">{title}</h2><Button variant="icon" icon="close" aria-label="닫기" disabled={pending} onClick={close} /></div>
     {kind==='brief' || (kind==='submitTask' && !canSubmitTask) ? <div className="dialog-body">{content}</div> : <form className="dialog-body" noValidate onSubmit={save}>
       {content}{failure && <p className="form-error" role="alert">{failure}</p>}

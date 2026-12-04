@@ -9,6 +9,16 @@ export const validCode = code => /^[A-Z2-9]{10}$/.test(code);
 export const normalizeCode = code => clean(code, 32).toUpperCase().replace(/[\s-]/g, '');
 export const maxSharedFileBytes = 600 * 1024;
 export const maxSharedFiles = 12;
+export const maxSubmissionFiles = 3;
+
+export function prepareSharedFiles(inputs) {
+  check(Array.isArray(inputs) && inputs.length <= maxSubmissionFiles, '파일은 한 번에 최대 3개까지 첨부할 수 있어요.');
+  return inputs.map(({name,size,content,inline})=>{
+    check(typeof content==='string' && content.length<=Math.ceil(maxSharedFileBytes/3)*4 &&
+      /^[A-Za-z0-9+/]+={0,2}$/.test(content) && atob(content).length===size, '600KB 이하의 파일을 첨부해 주세요.');
+    return {file:crypto.randomUUID(), createdAt:Date.now(), name, size, content, inline:inline===true};
+  });
+}
 
 export function makeRoom(user, data, code = roomCode()) {
   const title = clean(data.title, 100);
@@ -92,6 +102,9 @@ export function updateRoom(room, user, action, data) {
       check(index >= 0, '이미 삭제된 파일이에요.');
       check(files[index].uploader === user.id, '자료를 올린 사람만 삭제할 수 있어요.');
       files.splice(index, 1);
+      for (const task of team.tasks) {
+        if (task.submission?.attachments) task.submission.attachments = task.submission.attachments.filter(entry=>entry.id!==data.file);
+      }
     }
   } else if (action === 'transferLeader') {
     check(self?.team && teamLeader(room, self.team)?.id === user.id, '현재 팀장만 팀장 권한을 넘길 수 있어요.');
@@ -151,8 +164,10 @@ export function updateRoom(room, user, action, data) {
       check(task && task.assignee === user.id, '업무를 맡은 사람만 제출할 수 있어요.');
       check(!task.submission, '이미 제출한 업무예요.');
       const text = typeof data.text === 'string' ? data.text.trim() : '';
-      check(text && text.length <= 1500, '제출 내용을 1,500자 이내로 작성해 주세요.');
-      task.submission = {text, submittedAt:Date.now()};
+      const files = data.attachments ?? [];
+      check((text || files.length) && text.length <= 1500, '제출 내용을 1,500자 이내로 작성하거나 파일을 첨부해 주세요.');
+      for (const file of files) updateRoom(room,user,'uploadFile',{...file,team:team.id});
+      task.submission = {text, submittedAt:Date.now(), attachments:files.map(file=>({id:file.file,inline:file.inline}))};
       task.status = statuses[2];
       return;
     }
