@@ -3,6 +3,9 @@ main = "worker.mjs"
 compatibility_date = "2026-12-03"
 workers_dev = true
 
+[vars]
+GEMINI_MODEL = "gemini-3.8-flash"
+
 [[ratelimits]]
 name = "LOGIN_LIMIT"
 namespace_id = "1001"

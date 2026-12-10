@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { matchingTaskCopies, maxSharedFileBytes, maxSubmissionFiles, modes } from '../functions/domain.mjs';
+import { matchingTaskCopies, maxSharedFileBytes, maxSubmissionFiles, modes } from './domain.mjs';
 import { Button, Field, Progress } from './ui';
 import { Due, type ModalKind } from './workspace';
 import { validateForm } from './form-validation';

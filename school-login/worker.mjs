@@ -1,4 +1,4 @@
-import { finishAccountDeletion, prepareAccountDeletion, roomCommand, roomWriterUid } from './rooms.mjs';
+import { finishAccountDeletion, generatePlan, prepareAccountDeletion, roomCommand, roomWriterUid } from './rooms.mjs';
 
 const tokenEndpoint = 'https://oauth2.googleapis.com/token';
 const firebaseAudience = 'https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit';
@@ -134,7 +134,10 @@ async function handleRoom(request, input, env, respond) {
     }
     return respond(503,{error:'로그인 계정은 삭제됐지만 프로필 정리가 남았어요.'});
   }
-  const {status,...body} = await roomCommand(input,user.localId,user.emailVerified===true,database);
+  const result = input?.action==='generate'
+    ? await generatePlan(input,user.localId,user.emailVerified===true,database,env.GEMINI_API_KEY,env.GEMINI_MODEL)
+    : await roomCommand(input,user.localId,user.emailVerified===true,database);
+  const {status,...body} = result;
   return respond(status,body);
 }
 

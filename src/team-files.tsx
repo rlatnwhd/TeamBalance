@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { maxSharedFileBytes, maxSharedFiles } from '../functions/domain.mjs';
+import { maxSharedFileBytes, maxSharedFiles } from './domain.mjs';
 import { Button, Icon, PanelHead } from './ui';
 import { encodeFile, readSharedFile, saveDownload } from './submission';
 import { dateTimeLabel, errorMessage, memberName, type Room, type SharedFile, type Store, type Team, type User } from './model';

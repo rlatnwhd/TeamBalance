@@ -1,7 +1,7 @@
 import { firebaseConfig } from './firebase-config.mjs';
 import { schoolLoginOrigin } from './school-login-config.mjs';
 import { passwordChecks, SignupEmailError } from './registration.mjs';
-import { canPlan, makeRoom, newClassInvite, normalizeCode, prepareSharedFiles, removeRoomMember, roomView, taskFileIds, updateRoom, validateTasks } from '../functions/domain.mjs';
+import { canPlan, makeRoom, newClassInvite, normalizeCode, prepareSharedFiles, removeRoomMember, roomView, taskFileIds, updateRoom, validateTasks } from './domain.mjs';
 
 const demoUsers = {
   professor:{id:'demo-prof',name:'김교수',role:'professor'},
@@ -189,13 +189,10 @@ function localStore() {
 
 async function firebaseStore() {
   const base = 'https://www.gstatic.com/firebasejs/11.10.0/';
-  const [app, auth, fs, fn] = await Promise.all(['app','auth','firestore','functions'].map(name=>import(/* @vite-ignore */ base+'firebase-'+name+'.js')));
+  const [app, auth, fs] = await Promise.all(['app','auth','firestore'].map(name=>import(/* @vite-ignore */ base+'firebase-'+name+'.js')));
   const instance = app.initializeApp(firebaseConfig);
   const identity = auth.getAuth(instance);
   const db = fs.getFirestore(instance);
-  const functions = fn.getFunctions(instance,'asia-northeast3');
-  const command = fn.httpsCallable(functions,'workspace');
-  const generate = fn.httpsCallable(functions,'generatePlan',{timeout:65000});
   let profile, observer, stop, accountRequest, ready = false, signingIn = false, projects = [];
 
   function subscribe() {
@@ -373,33 +370,23 @@ async function firebaseStore() {
       throw new Error('로그인 상태가 바뀌었어요. 다시 확인해 주세요.');
     },
     async command(action,data) {
-      if (action!=='generate' && schoolLoginOrigin) {
-        const token = await identity.currentUser?.getIdToken();
-        if (!token) throw new Error('로그인한 뒤 다시 시도해 주세요.');
-        const result = await workspaceRequest(token,{...data,action});
-        if (action==='memberProfiles' || action==='downloadFile') return {...result,code:data.code};
-        if (typeof result.code==='string') return result;
-        throw new Error('작업실 응답을 확인할 수 없어요.');
-      }
-      try {
-        const result = await (action === 'generate' ? generate(data) : command({...data,action}));
-        return result.data;
-      } catch(error) {
-        if (error.code==='functions/internal') throw new Error(action==='generate'
-          ? 'AI 분담 생성 서비스를 연결하지 못했어요. 업무 추가에서 직접 등록할 수 있어요.'
-          : '작업실에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.');
-        throw error;
-      }
+      if (!schoolLoginOrigin) throw new Error('작업실 서버를 연결한 뒤 사용할 수 있어요.');
+      const token = await identity.currentUser?.getIdToken();
+      if (!token) throw new Error('로그인한 뒤 다시 시도해 주세요.');
+      const result = await workspaceRequest(token,{...data,action},action==='generate' ? 30000 : 25000);
+      if (action==='memberProfiles' || action==='downloadFile') return {...result,code:data.code};
+      if (typeof result.code==='string') return result;
+      throw new Error('작업실 응답을 확인할 수 없어요.');
     }
   };
 }
 
-async function workspaceRequest(token,data) {
+async function workspaceRequest(token,data,timeout=25000) {
   let response;
   try {
     response = await fetch(new URL('/workspace',schoolLoginOrigin),{
       method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
-      body:JSON.stringify(data),signal:AbortSignal.timeout(25000)
+      body:JSON.stringify(data),signal:AbortSignal.timeout(timeout)
     });
   } catch { throw new Error('작업실에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.'); }
   const result = await response.json().catch(()=>null);

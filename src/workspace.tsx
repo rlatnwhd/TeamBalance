@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { modes } from '../functions/domain.mjs';
+import { modes } from './domain.mjs';
 import { Avatar, Brand, Button, Field, Icon, PanelHead, Progress, type IconName } from './ui';
 import { TeamFiles } from './team-files';
 import { TeamChat } from './team-chat';

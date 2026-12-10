@@ -72,7 +72,7 @@ npx.cmd firebase-tools login
 npx.cmd firebase-tools deploy --only firestore:rules,hosting --project $projectId
 ```
 
-브라우저가 열리면 Firebase 프로젝트를 만든 Google 계정으로 CLI 권한을 승인합니다. 위 명령은 Spark에서도 사용할 수 있는 호스팅과 보안 규칙을 배포합니다. 팀방 생성·참여와 수동 업무 관리는 아래 Worker를 연결하면 사용할 수 있습니다. Gemini 분담 생성은 별도의 Cloud Functions 연결이 필요합니다.
+브라우저가 열리면 Firebase 프로젝트를 만든 Google 계정으로 CLI 권한을 승인합니다. 위 명령은 Spark에서도 사용할 수 있는 호스팅과 보안 규칙을 배포합니다. 팀방 생성·참여, 파일 공유, 채팅, AI 역할 분담은 아래 Cloudflare Worker가 처리합니다. 이 프로젝트는 Cloud Functions를 사용하지 않습니다.
 
 
 이 저장소에 `firebase.json`과 보안 규칙이 들어 있으므로 `firebase init`은 필요하지 않습니다. 배포가 끝나면 터미널의 **Hosting URL**을 열고 테스트합니다. 웹 앱 설정을 나중에 바꿨다면 `npm.cmd run build`를 다시 한 다음 `npx.cmd firebase-tools deploy --only hosting --project $projectId`로 프런트엔드를 갱신합니다.
@@ -113,4 +113,22 @@ npx.cmd firebase-tools deploy --only firestore:rules,hosting --project $projectI
 
 4. 로그인 화면에서 학생 또는 교수를 선택하고, 가입할 때 등록한 학교와 학번 또는 교번, 비밀번호로 로그인합니다. 연결 전에도 이메일 로그인 경로를 사용할 수 있습니다. 이미 Worker를 연결했다면 수정된 Worker를 다시 배포합니다.
 
-타입과 서버 코드 구문을 확인하려면 `npm run check`를 실행합니다. `npm run build`는 배포 파일을 `dist`에 생성합니다.
+## Gemini AI 역할 분담 연결
+
+AI 분담은 과제 안내와 마감일, 팀원의 가용 시간·선호 역할·미완료 업무를 Gemini에 보내 초안을 만듭니다. 팀원 이름·이메일은 보내지 않고 임시 ID를 사용합니다. 결과는 바로 과제로 등록되지 않으며, 팀장이나 교수가 초안을 검토하고 확정해야 진행판에 반영됩니다. 한 팀에 12명을 초과해 있으면 AI 분담을 만들 수 없습니다.
+
+1. [Google AI Studio API 키 페이지](https://aistudio.google.com/app/apikey)에서 API 키를 만듭니다. Gemini API의 무료 사용량에는 요청 한도가 있으므로 [요금 및 무료 등급](https://ai.google.dev/gemini-api/docs/pricing)을 확인하세요.
+2. PowerShell에서 프로젝트 폴더의 `school-login`으로 이동해 Worker 비밀값으로 키를 저장합니다. 입력한 키는 저장소나 웹페이지에 기록되지 않습니다.
+
+   ```powershell
+   Set-Location school-login
+   npx.cmd wrangler secret put GEMINI_API_KEY
+   npx.cmd wrangler deploy
+   Set-Location ..
+   ```
+
+3. `wrangler secret put`이 키 입력을 요청하면 AI Studio에서 복사한 키를 붙여넣고 Enter를 누릅니다. 명령 실행 뒤 `GEMINI_API_KEY` 값은 화면에 다시 표시되지 않습니다. `wrangler.toml`은 Gemini 3.8 Flash를 선택합니다. 실제 사용량과 무료 한도는 Google AI Studio의 사용량 화면에서 확인할 수 있습니다.
+
+Firebase Spark나 Cloud Functions 설정은 AI 연결에 필요하지 않습니다. Worker에 Gemini 키를 저장한 뒤 웹 앱에서 **AI 분담안 생성**을 눌러 초안을 만들고 검토·확정하면 됩니다.
+
+React 타입 확인은 `npm run check`, 배포용 프런트 생성은 `npm run build`를 실행합니다.
