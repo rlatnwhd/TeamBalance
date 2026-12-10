@@ -127,7 +127,7 @@ AI 분담은 과제 안내와 마감일, 팀원의 가용 시간·선호 역할�
    Set-Location ..
    ```
 
-3. `wrangler secret put`이 키 입력을 요청하면 AI Studio에서 복사한 키를 붙여넣고 Enter를 누릅니다. 명령 실행 뒤 `GEMINI_API_KEY` 값은 화면에 다시 표시되지 않습니다. `wrangler.toml`은 Gemini 3.8 Flash를 선택합니다. 실제 사용량과 무료 한도는 Google AI Studio의 사용량 화면에서 확인할 수 있습니다.
+3. `wrangler secret put`이 키 입력을 요청하면 AI Studio에서 복사한 키를 붙여넣고 Enter를 누릅니다. 명령 실행 뒤 `GEMINI_API_KEY` 값은 화면에 다시 표시되지 않습니다. `wrangler.toml`은 간단한 업무 분담에 적합한 Gemini 3.5 Flash-Lite를 선택합니다. 실제 사용량과 무료 한도는 Google AI Studio의 사용량 화면에서 확인할 수 있습니다.
 
 Firebase Spark나 Cloud Functions 설정은 AI 연결에 필요하지 않습니다. Worker에 Gemini 키를 저장한 뒤 웹 앱에서 **AI 분담안 생성**을 눌러 초안을 만들고 검토·확정하면 됩니다.
 
