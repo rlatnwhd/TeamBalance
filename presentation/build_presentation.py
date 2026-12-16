@@ -9,32 +9,27 @@ from pptx.util import Inches, Pt
 
 ROOT = Path(__file__).resolve().parent
 ASSETS = ROOT / "assets"
-OUT = ROOT / "TeamBalance_발표자료.pptx"
+OUT = ROOT / "TeamBalance_Final.pptx"
 DEMO_URL = "https://team-balance-omega.vercel.app/"
-
 SW, SH = 13.333, 7.5
-NAVY = "19243A"
-INK = "202A3D"
-BLUE = "455EAD"
-BLUE2 = "7289D0"
-PALE_BLUE = "EAF0FF"
-CREAM = "F8F7F2"
+
+# Visual system follows the project's initial brief.
+GREEN = "244B42"
+BG = "F7F8F5"
+AMBER = "B45309"
+INK = "202924"
+MUTED = "66726B"
+LINE = "D9E0DB"
+PALE_GREEN = "E8EEEA"
+PALE_AMBER = "F5EDE3"
 WHITE = "FFFFFF"
-MUTED = "6B7587"
-LINE = "E2E6EE"
-GREEN = "779D70"
-PALE_GREEN = "EDF4E9"
-VIOLET = "8D79C7"
-PALE_VIOLET = "F0ECFA"
-AMBER = "D4A750"
-PALE_AMBER = "F7F1E4"
-RED = "B9635D"
-PALE_RED = "F9EBE9"
+SAGE = "9AAFA4"
+BAR_BG = "E3E8E4"
 FONT = "맑은 고딕"
 
 
-def rgb(hex_value):
-    return RGBColor.from_string(hex_value)
+def rgb(value):
+    return RGBColor.from_string(value)
 
 
 prs = Presentation()
@@ -43,466 +38,540 @@ prs.slide_height = Inches(SH)
 blank = prs.slide_layouts[6]
 
 
-def rect(slide, x, y, w, h, fill=WHITE, line=None, radius=True, transparency=0):
-    kind = MSO_SHAPE.ROUNDED_RECTANGLE if radius else MSO_SHAPE.RECTANGLE
-    sh = slide.shapes.add_shape(kind, Inches(x), Inches(y), Inches(w), Inches(h))
-    sh.fill.solid()
-    sh.fill.fore_color.rgb = rgb(fill)
-    sh.fill.transparency = transparency
-    if line:
-        sh.line.color.rgb = rgb(line)
-        sh.line.width = Pt(0.8)
+def rect(slide, x, y, w, h, fill=WHITE, line_color=None, rounded=False, line_width=0.8):
+    shape_type = MSO_SHAPE.ROUNDED_RECTANGLE if rounded else MSO_SHAPE.RECTANGLE
+    shape = slide.shapes.add_shape(shape_type, Inches(x), Inches(y), Inches(w), Inches(h))
+    shape.fill.solid()
+    shape.fill.fore_color.rgb = rgb(fill)
+    if line_color:
+        shape.line.color.rgb = rgb(line_color)
+        shape.line.width = Pt(line_width)
+        if rounded:
+            try:
+                shape.adjustments[0] = 0.08
+            except (IndexError, ValueError):
+                pass
     else:
-        sh.line.fill.background()
-    return sh
+        shape.line.fill.background()
+    return shape
 
 
-def ellipse(slide, x, y, w, h, fill, line=None):
-    sh = slide.shapes.add_shape(MSO_SHAPE.OVAL, Inches(x), Inches(y), Inches(w), Inches(h))
-    sh.fill.solid()
-    sh.fill.fore_color.rgb = rgb(fill)
-    if line:
-        sh.line.color.rgb = rgb(line)
-    else:
-        sh.line.fill.background()
-    return sh
+def rule(slide, x1, y1, x2, y2, color=LINE, width=0.8):
+    shape = slide.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, Inches(x1), Inches(y1), Inches(x2), Inches(y2))
+    shape.line.color.rgb = rgb(color)
+    shape.line.width = Pt(width)
+    return shape
 
 
-def line(slide, x1, y1, x2, y2, color=LINE, width=1.2):
-    sh = slide.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, Inches(x1), Inches(y1), Inches(x2), Inches(y2))
-    sh.line.color.rgb = rgb(color)
-    sh.line.width = Pt(width)
-    return sh
+def dot(slide, x, y, d, color):
+    shape = slide.shapes.add_shape(MSO_SHAPE.OVAL, Inches(x), Inches(y), Inches(d), Inches(d))
+    shape.fill.solid()
+    shape.fill.fore_color.rgb = rgb(color)
+    shape.line.fill.background()
+    return shape
 
 
-def text(slide, x, y, w, h, value, size=16, color=INK, bold=False,
-         align=PP_ALIGN.LEFT, valign=MSO_ANCHOR.MIDDLE, margin=0.02,
-         font=FONT, italic=False, break_lines=True):
+def txt(slide, x, y, w, h, value, size=14, color=INK, bold=False,
+        align=PP_ALIGN.LEFT, valign=MSO_ANCHOR.MIDDLE, margin=0.02,
+        font=FONT, italic=False, link=None):
     box = slide.shapes.add_textbox(Inches(x), Inches(y), Inches(w), Inches(h))
-    tf = box.text_frame
-    tf.clear()
-    tf.word_wrap = True
-    tf.margin_left = Inches(margin)
-    tf.margin_right = Inches(margin)
-    tf.margin_top = Inches(margin)
-    tf.margin_bottom = Inches(margin)
-    tf.vertical_anchor = valign
-    chunks = value.split("\n") if break_lines else [value]
-    for i, chunk in enumerate(chunks):
-        p = tf.paragraphs[0] if i == 0 else tf.add_paragraph()
+    frame = box.text_frame
+    frame.clear()
+    frame.word_wrap = True
+    frame.margin_left = Inches(margin)
+    frame.margin_right = Inches(margin)
+    frame.margin_top = Inches(margin)
+    frame.margin_bottom = Inches(margin)
+    frame.vertical_anchor = valign
+    for i, row in enumerate(value.split("\n")):
+        p = frame.paragraphs[0] if i == 0 else frame.add_paragraph()
         p.alignment = align
         p.space_before = Pt(0)
         p.space_after = Pt(0)
-        p.line_spacing = 1.16
+        p.line_spacing = 1.12
         run = p.add_run()
-        run.text = chunk
+        run.text = row
         run.font.name = font
         run.font.size = Pt(size)
         run.font.bold = bold
         run.font.italic = italic
         run.font.color.rgb = rgb(color)
+        if link:
+            run.hyperlink.address = link
     return box
 
 
-def pill(slide, x, y, w, label, fill=PALE_BLUE, color=BLUE, h=0.32, size=10):
-    rect(slide, x, y, w, h, fill=fill, radius=True)
-    text(slide, x + 0.06, y + 0.01, w - 0.12, h - 0.02, label, size=size,
-         color=color, bold=True, align=PP_ALIGN.CENTER)
+def label(slide, x, y, value, color=GREEN, width=1.8):
+    txt(slide, x, y, width, 0.24, value.upper(), 8.5, color, True)
 
 
-def bullet(slide, x, y, w, label, color=INK, size=13, dot=BLUE, h=0.43):
-    ellipse(slide, x, y + 0.15, 0.09, 0.09, dot)
-    text(slide, x + 0.2, y, w - 0.2, h, label, size=size, color=color, valign=MSO_ANCHOR.TOP)
-
-
-def add_header(slide, section, title_text, subtitle=None):
+def header(slide, number, section, title, subtitle=None):
     slide.background.fill.solid()
-    slide.background.fill.fore_color.rgb = rgb(CREAM)
-    text(slide, 0.62, 0.23, 3.5, 0.26, "TeamBalance  /  PROJECT 4", 9, color=BLUE, bold=True)
-    text(slide, 9.6, 0.23, 3.1, 0.26, section.upper(), 9, color=MUTED,
-         bold=True, align=PP_ALIGN.RIGHT)
-    text(slide, 0.72, 0.72, 11.9, 0.63, title_text, 27, color=INK, bold=True, valign=MSO_ANCHOR.TOP)
+    slide.background.fill.fore_color.rgb = rgb(BG)
+    txt(slide, 0.68, 0.26, 2.7, 0.24, "TEAM BALANCE   /   PROJECT 4", 8, GREEN, True)
+    txt(slide, 9.3, 0.26, 3.3, 0.24, section.upper(), 8, MUTED, True, PP_ALIGN.RIGHT)
+    rect(slide, 0.68, 0.68, 0.08, 0.54, GREEN)
+    txt(slide, 0.91, 0.63, 11.8, 0.62, title, 26, INK, True, valign=MSO_ANCHOR.TOP)
     if subtitle:
-        text(slide, 0.75, 1.42, 11.6, 0.48, subtitle, 12.5, color=MUTED, valign=MSO_ANCHOR.TOP)
+        txt(slide, 0.92, 1.31, 11.7, 0.34, subtitle, 11.5, MUTED, valign=MSO_ANCHOR.TOP)
+    rule(slide, 0.68, 7.08, 12.66, 7.08, LINE, 0.7)
+    txt(slide, 0.7, 7.13, 5.5, 0.19, "TeamBalance  ·  팀 프로젝트 분담·진행 관리", 7.5, MUTED)
+    txt(slide, 12.1, 7.13, 0.5, 0.19, f"{number:02d}", 8, GREEN, True, PP_ALIGN.RIGHT)
 
 
-def footer(slide, n):
-    line(slide, 0.65, 7.12, 12.67, 7.12, LINE, 0.8)
-    text(slide, 0.68, 7.17, 6, 0.18, "TeamBalance  ·  대학 팀 프로젝트 협업 서비스", 8, color=MUTED)
-    text(slide, 12.0, 7.17, 0.62, 0.18, f"{n:02d}", 8, color=BLUE, bold=True, align=PP_ALIGN.RIGHT)
-
-
-def new_content(section, title_text, subtitle=None):
+def content(number, section, title, subtitle=None):
     slide = prs.slides.add_slide(blank)
-    add_header(slide, section, title_text, subtitle)
+    header(slide, number, section, title, subtitle)
     return slide
 
 
-def mini_icon(slide, x, y, label, fill=PALE_BLUE, color=BLUE):
-    ellipse(slide, x, y, 0.48, 0.48, fill)
-    text(slide, x, y + 0.01, 0.48, 0.45, label, 16, color=color, bold=True, align=PP_ALIGN.CENTER)
+def small_tag(slide, x, y, value, w=1.12, fill=PALE_GREEN, fg=GREEN):
+    rect(slide, x, y, w, 0.31, fill, rounded=True)
+    txt(slide, x + 0.06, y + 0.02, w - 0.12, 0.25, value, 8.2, fg, True, PP_ALIGN.CENTER)
 
 
-# 01 — Cover
+def bar(slide, x, y, w, pct, color=GREEN, h=0.13):
+    rect(slide, x, y, w, h, BAR_BG)
+    rect(slide, x, y, w * pct / 100, h, color)
+
+
+def screen_frame(slide, x, y, w, h, step, title):
+    rect(slide, x, y, w, h, WHITE, line_color=LINE)
+    rect(slide, x, y, w, 0.38, GREEN)
+    txt(slide, x + 0.18, y + 0.06, 1.55, 0.24, "TeamBalance", 9.2, WHITE, True)
+    txt(slide, x + w - 2.25, y + 0.06, 2.02, 0.24, "내 프로젝트     팀방", 7.5, "E8EEEA", align=PP_ALIGN.RIGHT)
+    txt(slide, x + 0.2, y + 0.53, w - 0.4, 0.23, f"{step}   /   {title}", 8.2, AMBER, True)
+    return x + 0.2, y + 0.86, w - 0.4, h - 1.02
+
+
+def field(slide, x, y, w, title, value, h=0.43):
+    txt(slide, x, y, w, 0.19, title, 7.6, MUTED, True)
+    rect(slide, x, y + 0.22, w, h, WHITE, line_color=LINE)
+    txt(slide, x + 0.11, y + 0.25, w - 0.22, h - 0.06, value, 8.7, INK)
+
+
+# 01 Cover: warm editorial layout, no decorative gradients or generic dashboard image.
 s = prs.slides.add_slide(blank)
 s.background.fill.solid()
-s.background.fill.fore_color.rgb = rgb(NAVY)
-ellipse(s, 9.4, -1.4, 5.8, 5.8, BLUE)
-ellipse(s, 10.6, 4.7, 4.2, 4.2, GREEN)
-rect(s, 0, 0, 7.15, SH, NAVY, radius=False)
-text(s, 0.82, 0.62, 3.2, 0.35, "TeamBalance", 17, color=WHITE, bold=True)
-pill(s, 0.84, 1.55, 1.45, "PROJECT 4", fill="2B3854", color="C8D2EF", h=0.36, size=10)
-text(s, 0.82, 2.17, 5.8, 1.58, "팀 프로젝트의\n역할과 진행을\n한곳에서", 34, color=WHITE, bold=True, valign=MSO_ANCHOR.TOP)
-text(s, 0.86, 4.13, 5.25, 0.88,
-     "AI 역할 분담부터 과제 제출, 자료 공유와\n팀별 진행 확인까지 연결하는 협업 서비스", 15, color="D6DCE8", valign=MSO_ANCHOR.TOP)
-line(s, 0.86, 5.39, 5.75, 5.39, "53617A", 0.8)
-text(s, 0.86, 5.62, 3.8, 0.3, "기획 · 개발  김수종", 11, color="D6DCE8")
-text(s, 0.86, 6.05, 5.5, 0.28, "교수와 학생의 팀 활동 흐름을 하나로", 10, color="AAB5CA")
-rect(s, 7.18, 0.73, 5.52, 5.95, WHITE, radius=True)
-s.shapes.add_picture(str(ASSETS / "landing-desktop.png"), Inches(7.26), Inches(0.81), width=Inches(5.36), height=Inches(4.1))
-rect(s, 7.68, 4.73, 4.72, 1.35, "F5F7FC", line=LINE, radius=True)
-text(s, 7.98, 4.91, 3.8, 0.34, "교수 작업실 미리보기", 13, color=INK, bold=True)
-text(s, 7.98, 5.33, 4.03, 0.55, "팀별 진행률 · AI 분담안 · 제출 자료가\n이어지는 프로젝트 화면", 10, color=MUTED, valign=MSO_ANCHOR.TOP)
+s.background.fill.fore_color.rgb = rgb(BG)
+rect(s, 8.05, 0, 5.283, 7.5, GREEN)
+txt(s, 0.76, 0.58, 3.6, 0.32, "TEAM BALANCE   /   PROJECT 4", 9, GREEN, True)
+txt(s, 0.76, 1.47, 6.8, 0.37, "AI 기반 대학생 팀플 업무 분배·진행 관리", 11, AMBER, True)
+txt(s, 0.73, 2.04, 6.9, 1.7, "과제 안내문 하나로\n팀의 일을 나누고\n함께 완성합니다", 32, INK, True, valign=MSO_ANCHOR.TOP)
+rule(s, 0.78, 4.23, 6.95, 4.23, LINE, 1)
+txt(s, 0.8, 4.48, 6.2, 0.76, "작업을 세분화하고 예상 시간과 가용 시간을 비교해\n팀이 검토·수정·합의하는 분담안을 만듭니다.", 13, MUTED, valign=MSO_ANCHOR.TOP)
+txt(s, 0.8, 6.38, 4.6, 0.31, "기획 · 개발   김수종", 10, GREEN, True)
+txt(s, 0.8, 6.77, 3.8, 0.23, "2026  ·  프로젝트 발표", 8.5, MUTED)
+
+# Cover's compact board motif.
+txt(s, 8.56, 0.68, 3.9, 0.31, "팀 분담안 미리보기", 11, "E6EEE9", True)
+txt(s, 8.56, 1.14, 3.7, 0.28, "인공지능 활용 사례 조사", 14, WHITE, True)
+txt(s, 8.56, 1.51, 3.8, 0.25, "4개 작업   ·   4명   ·   13시간", 8.5, "D3DED7")
+rule(s, 8.56, 1.92, 12.67, 1.92, "688279", 0.7)
+cover_rows = [("자료 조사", "A", "3h", 75), ("보고서", "B", "3.5h", 70),
+              ("PPT 제작", "C", "3.5h", 70), ("발표 준비", "D", "3h", 75)]
+for i, (task, person, hours, pct) in enumerate(cover_rows):
+    yy = 2.18 + i * 0.84
+    txt(s, 8.58, yy, 1.7, 0.26, task, 9, WHITE, True)
+    txt(s, 10.38, yy, 0.4, 0.26, person, 8.3, "E6EEE9", True, PP_ALIGN.CENTER)
+    txt(s, 10.85, yy, 0.55, 0.26, hours, 8, "D3DED7", align=PP_ALIGN.RIGHT)
+    bar(s, 11.57, yy + 0.08, 0.84, pct, color=AMBER, h=0.09)
+    txt(s, 12.44, yy, 0.38, 0.25, f"{pct}%", 7.4, "E6EEE9", align=PP_ALIGN.RIGHT)
+rule(s, 8.56, 5.71, 12.67, 5.71, "688279", 0.7)
+txt(s, 8.57, 5.95, 3.95, 0.52, "AI가 제안하고, 팀이 확인한 뒤 확정", 10, WHITE, True, valign=MSO_ANCHOR.TOP)
+txt(s, 8.58, 6.72, 4.0, 0.24, "과제 분해  →  업무량 비교  →  공동 진행판", 8, "D3DED7")
 
 
-# 02 — Problem
-s = new_content("배경", "팀 프로젝트에서 풀어야 할 네 가지 불편", "협업 도구가 나뉘면 역할·기한·결과물이 따로 관리됩니다.")
-problems = [
-    ("01", "역할이 모호함", "누가 무엇을 맡았는지\n초기에 정리하기 어렵다.", PALE_BLUE, BLUE),
-    ("02", "기여가 한눈에 안 보임", "업무가 어디까지 진행됐는지\n팀원끼리 다시 확인한다.", PALE_AMBER, AMBER),
-    ("03", "제출물이 흩어짐", "대화방·메일·클라우드에\n최종 자료가 분산된다.", PALE_VIOLET, VIOLET),
-    ("04", "교수 확인이 번거로움", "여러 팀의 진행을\n각각 열어봐야 한다.", PALE_GREEN, GREEN),
+# 02 Problem and core idea
+s = content(2, "PROBLEM", "팀플의 부담 차이와 누락 작업을, 초기에 함께 보이게", "과제 공지에서 실행 가능한 작업 목록과 균형 있는 담당 초안까지 이어집니다.")
+txt(s, 0.83, 2.02, 4.5, 1.45, "역할별 업무량이 달라지고,\n마감 직전에 일이 몰릴 수 있습니다.", 24, INK, True, valign=MSO_ANCHOR.TOP)
+txt(s, 0.85, 3.72, 4.25, 0.94, "팀원마다 가용 시간이 다른데도, 과제 안내를 읽고 일을 쪼개고 담당자를 정하는 일은 보통 수작업으로 이뤄집니다.", 11.5, MUTED, valign=MSO_ANCHOR.TOP)
+rule(s, 0.85, 5.13, 4.97, 5.13, LINE, 0.9)
+small_tag(s, 0.85, 5.38, "핵심 아이디어", 1.28)
+txt(s, 0.85, 5.86, 4.22, 0.6, "안내문을 작업으로 나누고, 팀이 함께 분담안을 합의한다.", 13, GREEN, True, valign=MSO_ANCHOR.TOP)
+txt(s, 0.85, 6.58, 4.2, 0.24, "공공데이터 미사용  ·  생성형 AI API 활용", 8.2, MUTED)
+
+txt(s, 6.1, 2.04, 5.8, 0.3, "현재 흐름", 9, MUTED, True)
+flow = [("과제 공지", "요구사항 읽기"), ("업무 나누기", "수작업으로 정리"),
+        ("담당 정하기", "시간·선호 반영"), ("진행 확인", "누락·지연 추적")]
+for i, (head, sub) in enumerate(flow):
+    yy = 2.6 + i * 0.83
+    rect(s, 6.08, yy, 5.65, 0.63, WHITE, line_color=LINE)
+    txt(s, 6.3, yy + 0.1, 1.55, 0.32, head, 10, INK, True)
+    txt(s, 8.15, yy + 0.1, 3.3, 0.32, sub, 9, MUTED)
+    if i < 3:
+        rule(s, 6.37, yy + 0.63, 6.37, yy + 0.81, SAGE, 1.2)
+rect(s, 6.08, 6.09, 5.65, 0.45, PALE_AMBER)
+txt(s, 6.28, 6.15, 5.22, 0.3, "TeamBalance: 분담 제안과 진행 기록을 한 흐름으로", 9, AMBER, True)
+
+
+# 03 Benchmarking and difference
+s = content(3, "BENCHMARK", "기존 도구에서 배운 점과, 좁혀 잡은 범위", "기획서에 적은 공식 공개 자료를 기준으로 비교했습니다. 직접 로그인 체험 여부도 구분했습니다.")
+cols = [0.78, 3.16, 7.9, 12.52]
+for x1, x2 in zip(cols[:-1], cols[1:]):
+    rule(s, x1, 2.19, x2, 2.19, GREEN, 1.1)
+txt(s, 0.83, 1.94, 2.1, 0.23, "서비스", 8.2, GREEN, True)
+txt(s, 3.2, 1.94, 4.4, 0.23, "참고한 강점", 8.2, GREEN, True)
+txt(s, 7.94, 1.94, 4.25, 0.23, "TeamBalance의 적용·차이", 8.2, GREEN, True)
+
+rows = [
+    ("Collabex", "과제 분배와 진행 중 재배정 제안, 활동 기록과 교수 관리까지 연결.",
+     "핵심 흐름은 참고하되, 국내 대학의 2–6명 팀이 빠르게 시작하는 범위로 줄임.",
+     "collabex.co  ·  기획서 공개 소개 기준 / 직접 로그인 체험 전"),
+    ("ClickUp\nWorkload", "예상 시간과 개인 수용량을 비교해 업무량을 표시하고 조정.",
+     "가용 시간 대비 부담률을 분담 검토에 사용하고, 과제 입력 단계를 간소화.",
+     "ClickUp Help  ·  Workload view  ·  공식 도움말 확인"),
+    ("TeamBalance", "한국어 과제 공지 → 작업 분해 → 분담안 검토 → 팀 진행판.",
+     "AI 배정 그 자체보다, 가용 시간 비교·수정·팀 합의를 중심에 둠.",
+     "국내 최초 등의 검증되지 않은 주장은 사용하지 않음"),
 ]
-for i, (num, head, body, bg, fg) in enumerate(problems):
-    x = 0.75 + i * 3.13
-    rect(s, x, 2.25, 2.82, 3.45, WHITE, line=LINE)
-    pill(s, x + 0.22, 2.52, 0.58, num, fill=bg, color=fg, h=0.34, size=10)
-    text(s, x + 0.22, 3.14, 2.38, 0.68, head, 17, color=INK, bold=True, valign=MSO_ANCHOR.TOP)
-    text(s, x + 0.22, 4.03, 2.34, 0.95, body, 12, color=MUTED, valign=MSO_ANCHOR.TOP)
-    line(s, x + 0.22, 5.22, x + 2.58, 5.22, LINE, 0.7)
-    text(s, x + 0.22, 5.37, 2.4, 0.2, "팀 작업의 연결이 끊기는 지점", 9, color=fg, bold=True)
-rect(s, 0.76, 6.06, 11.98, 0.55, "EDEFF5", radius=True)
-text(s, 1.0, 6.13, 11.5, 0.35, "TeamBalance는 방 만들기 → 역할 분담 → 제출 → 공유 → 진행 확인을 한 흐름으로 묶습니다.", 12, color=INK, bold=True)
-footer(s, 2)
+for i, (name, learned, diff, source) in enumerate(rows):
+    yy = 2.33 + i * 1.23
+    bg = WHITE if i % 2 == 0 else "F0F3EF"
+    rect(s, 0.78, yy, 11.74, 1.08, bg)
+    txt(s, 0.96, yy + 0.14, 1.92, 0.46, name, 11.5, GREEN if i != 1 else AMBER, True, valign=MSO_ANCHOR.TOP)
+    txt(s, 3.18, yy + 0.13, 4.36, 0.58, learned, 9.3, INK, valign=MSO_ANCHOR.TOP)
+    txt(s, 7.93, yy + 0.13, 4.31, 0.58, diff, 9.3, INK, valign=MSO_ANCHOR.TOP)
+    source_url = "https://collabex.co/" if i == 0 else ("https://help.clickup.com/hc/en-us/articles/6310449699735-Use-Workload-view" if i == 1 else None)
+    txt(s, 0.97, yy + 0.76, 11.26, 0.2, source, 7.3, MUTED, italic=True, link=source_url)
+rect(s, 0.79, 6.18, 11.72, 0.38, PALE_GREEN)
+txt(s, 0.98, 6.23, 11.3, 0.26, "배울 것은 분명히 인용하고, 기능 범위와 표현은 우리 사용자에게 맞게 다시 설계합니다.", 9, GREEN, True)
 
 
-# 03 — Solution overview
-s = new_content("해결 방식", "팀의 시작부터 결과 공유까지, 한 작업실에서", "수업방은 교수와 학생이 함께 쓰고, 독립 팀은 팀장이 운영합니다.")
-steps = [("01", "방 만들기", "과제와 마감일"), ("02", "팀 구성", "선택 · 직접 · 랜덤"),
-         ("03", "AI 역할 초안", "확인 후 확정"), ("04", "과제 제출", "본문 · 캡처 · 파일"),
-         ("05", "진행 확인", "자료실 · 채팅")]
-for i, (num, head, sub) in enumerate(steps):
-    x = 0.72 + i * 2.52
-    rect(s, x, 2.53, 2.1, 2.16, WHITE, line=LINE)
-    pill(s, x + 0.2, 2.76, 0.55, num, fill=PALE_BLUE, color=BLUE, h=0.32, size=9)
-    text(s, x + 0.2, 3.34, 1.7, 0.46, head, 16, color=INK, bold=True)
-    text(s, x + 0.2, 3.93, 1.72, 0.4, sub, 10.5, color=MUTED)
+# 04 Target user and scenario
+s = content(4, "USER", "20대 대학생, 2–6명 팀이 계획은 PC에서, 업무 확인은 모바일에서", "과제 공지 직후부터 제출 전까지 반복해서 쓰는 작은 작업실을 목표로 합니다.")
+rect(s, 0.82, 2.16, 3.05, 3.98, GREEN)
+txt(s, 1.12, 2.52, 2.4, 0.25, "TARGET USER", 8.5, "D6E2DB", True)
+txt(s, 1.12, 3.06, 2.35, 1.03, "대학생\n2–6명 팀플", 23, WHITE, True, valign=MSO_ANCHOR.TOP)
+rule(s, 1.12, 4.31, 3.52, 4.31, "688279", 0.8)
+txt(s, 1.13, 4.56, 2.35, 0.74, "PC에서 분담안을 정리하고\n모바일에서 내 업무를 확인", 10, "E0E8E2", valign=MSO_ANCHOR.TOP)
+small_tag(s, 1.12, 5.62, "핵심 사용자", 1.08, fill="E4EBE6", fg=GREEN)
+
+txt(s, 4.5, 2.25, 7.25, 0.31, "사용 시나리오  /  팀장과 팀원의 실제 순서", 9, MUTED, True)
+scenario = [
+    ("01", "팀장 팀방 생성", "과제 안내와 마감일 입력"),
+    ("02", "팀원 초대", "링크 또는 코드로 참여"),
+    ("03", "조건 등록", "선호 역할·가용 시간 입력"),
+    ("04", "AI 초안 검토", "예상 시간·담당자 수정"),
+    ("05", "확정 후 진행", "팀원별 업무 상태 갱신"),
+]
+for i, (num, title, detail) in enumerate(scenario):
+    yy = 2.8 + i * 0.67
+    rect(s, 4.5, yy, 7.55, 0.53, WHITE, line_color=LINE)
+    txt(s, 4.7, yy + 0.1, 0.46, 0.27, num, 8, AMBER, True)
+    txt(s, 5.3, yy + 0.09, 2.4, 0.29, title, 10, INK, True)
+    txt(s, 8.0, yy + 0.09, 3.72, 0.29, detail, 8.8, MUTED)
+txt(s, 4.54, 6.28, 7.45, 0.34, "수업방에서는 교수가 팀 구성을 지원하고 전체 진행을 확인할 수 있습니다.", 9, GREEN, True)
+
+
+# 05 AI input/output and prompt draft
+s = content(5, "GENERATIVE AI", "AI는 과제를 작업으로 나누고, 가용 시간에 맞춘 초안을 제안", "Gemini API의 구조화된 응답을 표와 부담률로 보여주고, 최종 결정은 팀이 합니다.")
+txt(s, 0.83, 2.08, 3.28, 0.29, "INPUT  ·  팀과 과제", 9, GREEN, True)
+for i, item in enumerate(["과제 요구사항 · 마감일", "팀원 내부 ID · 선호 역할", "팀원별 가용 시간", "기존 업무 상태"]):
+    yy = 2.55 + i * 0.5
+    rule(s, 0.84, yy + 0.39, 4.0, yy + 0.39, LINE, 0.7)
+    txt(s, 0.93, yy, 2.95, 0.32, item, 10, INK)
+
+rect(s, 4.5, 2.42, 1.55, 2.34, GREEN)
+txt(s, 4.72, 2.78, 1.11, 0.38, "Gemini", 16, WHITE, True, PP_ALIGN.CENTER)
+rule(s, 4.84, 3.35, 5.71, 3.35, "688279", 0.8)
+txt(s, 4.7, 3.57, 1.17, 0.75, "분해\n추정\n배정", 11, "E5ECE7", True, PP_ALIGN.CENTER, MSO_ANCHOR.TOP)
+txt(s, 4.07, 3.33, 0.37, 0.38, "→", 18, AMBER, True, PP_ALIGN.CENTER)
+txt(s, 6.11, 3.33, 0.37, 0.38, "→", 18, AMBER, True, PP_ALIGN.CENTER)
+
+txt(s, 6.62, 2.08, 5.35, 0.29, "OUTPUT  ·  검토 가능한 JSON", 9, GREEN, True)
+rect(s, 6.6, 2.42, 5.5, 2.34, WHITE, line_color=LINE)
+json_rows = [("title", "작업명"), ("details", "업무 설명"), ("hours", "예상 시간"),
+             ("assignee", "내부 담당자 ID"), ("reason", "배정 근거")]
+for i, (key, label_text) in enumerate(json_rows):
+    yy = 2.65 + i * 0.35
+    txt(s, 6.84, yy, 2.36, 0.23, key, 8.3, GREEN, True, font="Consolas")
+    txt(s, 9.58, yy, 2.14, 0.23, label_text, 8.3, MUTED)
     if i < 4:
-        text(s, x + 2.13, 3.24, 0.35, 0.42, "→", 22, color=BLUE2, bold=True, align=PP_ALIGN.CENTER)
-rect(s, 0.78, 5.14, 11.73, 1.0, NAVY, radius=True)
-text(s, 1.08, 5.33, 2.3, 0.34, "교수 작업실", 13, color=WHITE, bold=True)
-text(s, 3.19, 5.33, 2.4, 0.34, "전체 팀 현황을 확인", 11, color="D3DCEC")
-line(s, 6.05, 5.36, 6.05, 5.9, "52607A", 1)
-text(s, 6.45, 5.33, 2.3, 0.34, "학생 작업실", 13, color=WHITE, bold=True)
-text(s, 8.56, 5.33, 3.45, 0.34, "내 팀의 업무와 자료에 집중", 11, color="D3DCEC")
-footer(s, 3)
+        rule(s, 6.85, yy + 0.3, 11.82, yy + 0.3, LINE, 0.55)
+rect(s, 0.83, 5.12, 11.28, 1.16, PALE_AMBER)
+txt(s, 1.08, 5.32, 1.7, 0.27, "PROMPT DRAFT", 8.3, AMBER, True)
+txt(s, 2.85, 5.27, 8.8, 0.74,
+    "“요구사항을 실행 가능한 작업으로 나누고 예상 시간과 선행 작업을 JSON으로 반환하세요.\n팀원 가용 시간·선호 역할에 맞게 배정하고, 조건이 부족하면 추정 또는 부족 시간을 표시하세요.”",
+    10, INK, valign=MSO_ANCHOR.TOP)
+txt(s, 0.85, 6.48, 11.1, 0.27, "현재 응답은 작업명·설명·예상 시간·담당자·근거를 반환하며, 마감일은 팀방 설정을 따릅니다.", 8.7, MUTED)
 
 
-# 04 — Roles and room types
-s = new_content("사용자", "사용자에 따라 작업실의 시작이 달라집니다", "가입할 때 교수·학생 계정을 선택하고 학교와 교번 또는 학번으로 로그인합니다.")
-for x, color, pale, title, subtitle, rows in [
-    (0.77, BLUE, PALE_BLUE, "교수 수업방", "수업 단위로 여러 팀을 운영", [
-        "과제 안내와 제출 마감일 등록", "초대 코드 발급 후 학생 참여", "팀 배정과 업무를 관리", "모든 팀의 진행률을 확인"]),
-    (6.82, GREEN, PALE_GREEN, "학생 팀방", "교수 없이 팀끼리 프로젝트 진행", [
-        "팀장이 방을 만들고 초대 코드 공유", "방을 만든 사람이 팀장으로 시작", "팀장이 역할 분담안을 검토·확정", "팀 업무·자료·채팅을 함께 관리"]),
-]:
-    rect(s, x, 2.2, 5.72, 4.25, WHITE, line=LINE)
-    pill(s, x + 0.27, 2.48, 1.2, "교수 계정" if color == BLUE else "학생 계정", fill=pale, color=color)
-    text(s, x + 0.27, 3.03, 4.95, 0.45, title, 20, color=INK, bold=True)
-    text(s, x + 0.27, 3.56, 4.9, 0.32, subtitle, 11, color=MUTED)
-    for j, item in enumerate(rows):
-        bullet(s, x + 0.32, 4.11 + j * 0.48, 5.05, item, size=11, dot=color, h=0.39)
-footer(s, 4)
-
-
-# 05 — Team composition
-s = new_content("팀 구성", "팀 배정 방식을 프로젝트 상황에 맞게 선택", "수업방은 교수 설정에 따라 직접 배정·랜덤 배정·학생 자율 선택으로 진행합니다.")
-modes = [
-    (0.78, "교수 직접 배정", "교수가 학생을 팀에 배치", BLUE, PALE_BLUE, ["학생 목록 확인", "팀별 인원 조정"]),
-    (4.88, "랜덤 배정", "참여 학생을 팀에 무작위 배치", VIOLET, PALE_VIOLET, ["팀 수·인원 기준 설정", "버튼으로 배정 실행"]),
-    (8.98, "학생 자율 선택", "학생이 원하는 팀을 선택", GREEN, PALE_GREEN, ["참여 가능한 팀 확인", "학생이 직접 합류"]),
+# 06 Reliability, cost, privacy boundary
+s = content(6, "AI OPERATIONS", "AI 결과 검증과 무료 한도 대응을 설계합니다", "앱 자체의 20회/일 제한과 Gemini 무료 할당량은 별개입니다. 제공사 한도에 먼저 도달하면 두 번의 요청만으로도 오류가 날 수 있습니다.")
+columns = [
+    (0.82, "현재 응답 검증", ["Gemini 구조화 JSON 응답", "팀원 내부 ID를 계정에 연결", "미배정 팀원이 있으면 거부", "최대 12명·최대 12개 업무"]),
+    (4.75, "현재 앱 제한", ["한 팀방 최대 20회/하루", "요청 간 최소 20초 대기", "응답 시간 20초 제한", "출력 최대 2,048 토큰"]),
+    (8.68, "다음 개선안", ["과제 안내문 최대 길이 제한", "동일 입력 결과 재사용", "사용량·남은 요청 안내", "한도 초과 때 수동 배정 안내"]),
 ]
-for x, head, sub, fg, bg, bullets in modes:
-    rect(s, x, 2.25, 3.56, 3.78, WHITE, line=LINE)
-    mini_icon(s, x + 0.25, 2.55, "↗" if fg == BLUE else ("✦" if fg == VIOLET else "＋"), bg, fg)
-    text(s, x + 0.25, 3.19, 3.08, 0.45, head, 17, color=INK, bold=True)
-    text(s, x + 0.25, 3.7, 3.0, 0.46, sub, 10.5, color=MUTED, valign=MSO_ANCHOR.TOP)
-    line(s, x + 0.25, 4.36, x + 3.3, 4.36, LINE, 0.8)
-    bullet(s, x + 0.28, 4.58, 3.0, bullets[0], size=10.5, dot=fg, h=0.35)
-    bullet(s, x + 0.28, 5.02, 3.0, bullets[1], size=10.5, dot=fg, h=0.35)
-rect(s, 0.83, 6.28, 11.67, 0.42, "EDEFF5", radius=True)
-text(s, 1.02, 6.31, 11.2, 0.3, "독립 팀방은 팀장이 초대한 팀원이 코드로 참여하고, 팀장이 팀 운영을 맡습니다.", 10, color=INK, bold=True)
-footer(s, 5)
+for x, title, items in columns:
+    txt(s, x, 2.34, 3.37, 0.42, title, 15, GREEN, True)
+    rule(s, x, 2.87, x + 3.45, 2.87, GREEN, 1.1)
+    for i, item in enumerate(items):
+        yy = 3.13 + i * 0.63
+        txt(s, x, yy, 3.45, 0.45, item, 9.5, INK, valign=MSO_ANCHOR.TOP)
+        rule(s, x, yy + 0.5, x + 3.35, yy + 0.5, LINE, 0.55)
+rect(s, 0.83, 5.98, 11.25, 0.59, GREEN)
+txt(s, 1.05, 6.09, 10.83, 0.35, "기획서의 절약안은 추가 개선 항목입니다. AI는 팀원의 실력·성실도·성적을 평가하지 않습니다.", 9.4, WHITE, True)
 
 
-# 06 — AI assignment
-s = new_content("AI 역할 분담", "AI는 역할 분담의 초안을 만들고, 사람이 확정합니다", "과제에 맞춘 제안으로 시작하되 최종 업무는 교수 또는 팀장이 검토합니다.")
-rect(s, 0.78, 2.22, 3.08, 3.5, WHITE, line=LINE)
-pill(s, 1.02, 2.47, 1.08, "입력 정보", fill=PALE_BLUE, color=BLUE)
-text(s, 1.02, 3.03, 2.55, 0.4, "팀 상황과 과제", 16, color=INK, bold=True)
-for j, label in enumerate(["과제 안내 · 마감일", "팀원의 선호 역할", "가용 시간", "미완료 업무"]):
-    bullet(s, 1.06, 3.65 + j * 0.43, 2.55, label, size=10.5, dot=BLUE, h=0.35)
-text(s, 1.04, 5.38, 2.54, 0.22, "이름·이메일 대신 임시 ID 사용", 8.5, color=MUTED)
-
-rect(s, 4.42, 3.08, 1.62, 1.48, NAVY, radius=True)
-text(s, 4.55, 3.31, 1.34, 0.35, "Gemini", 17, color=WHITE, bold=True, align=PP_ALIGN.CENTER)
-text(s, 4.57, 3.78, 1.31, 0.48, "역할·시간\n초안 생성", 10, color="D9E0ED", align=PP_ALIGN.CENTER)
-text(s, 3.98, 3.52, 0.37, 0.48, "→", 21, color=BLUE, bold=True, align=PP_ALIGN.CENTER)
-text(s, 6.12, 3.52, 0.37, 0.48, "→", 21, color=BLUE, bold=True, align=PP_ALIGN.CENTER)
-
-rect(s, 6.58, 2.22, 3.03, 3.5, WHITE, line=LINE)
-pill(s, 6.82, 2.47, 1.08, "결과 초안", fill=PALE_VIOLET, color=VIOLET)
-text(s, 6.82, 3.03, 2.47, 0.4, "업무 카드 제안", 16, color=INK, bold=True)
-for j, (head, who) in enumerate([("자료 조사", "담당자 A"), ("화면 기획", "담당자 B"), ("결과 검토", "담당자 C")]):
-    rect(s, 6.84, 3.58 + j * 0.58, 2.45, 0.45, "F5F6FA", radius=True)
-    text(s, 6.98, 3.62 + j * 0.58, 1.45, 0.28, head, 9.5, color=INK, bold=True)
-    text(s, 8.52, 3.62 + j * 0.58, 0.63, 0.28, who, 8, color=MUTED, align=PP_ALIGN.RIGHT)
-
-rect(s, 9.98, 2.22, 2.55, 3.5, PALE_GREEN, radius=True)
-mini_icon(s, 10.24, 2.54, "✓", WHITE, GREEN)
-text(s, 10.24, 3.21, 2.03, 0.56, "확인 후\n진행판에 반영", 16, color=INK, bold=True, valign=MSO_ANCHOR.TOP)
-text(s, 10.25, 4.47, 2.02, 0.68, "업무 내용·담당자·\n예상 시간을 살펴보고\n수정하거나 확정", 10, color=MUTED, valign=MSO_ANCHOR.TOP)
-rect(s, 0.83, 6.05, 11.67, 0.56, "F2EEE3", radius=True)
-text(s, 1.05, 6.14, 11.2, 0.34, "AI 응답은 과제로 자동 등록되지 않습니다. 제안을 확인하고 확정한 뒤 팀 업무로 사용합니다.", 10, color="725A2D", bold=True)
-footer(s, 6)
+# 07 Original proposal sketch, used as a design source.
+s = content(7, "SCREEN DRAFT", "처음 기획한 네 화면을 제품 흐름의 기준으로", "원본 스케치의 순서와 데이터 예시를 발표용 화면으로 이어서 구체화했습니다.")
+txt(s, 0.84, 2.08, 5.65, 0.85, "01 프로젝트 생성\n02 팀원 조건 등록\n03 AI 분담안 검토\n04 팀 진행판", 18, GREEN, True, valign=MSO_ANCHOR.TOP)
+txt(s, 0.86, 3.42, 5.33, 0.94,
+    "첫 화면에서 과제와 마감일을 정하고, 팀원이 선호 업무와 가용 시간을 입력합니다. AI 결과는 팀이 확인한 뒤 진행판으로 넘깁니다.",
+    11, MUTED, valign=MSO_ANCHOR.TOP)
+rule(s, 0.87, 4.74, 5.9, 4.74, LINE, 0.8)
+small_tag(s, 0.87, 4.98, "원본 기획서 반영", 1.6)
+txt(s, 0.88, 5.48, 5.26, 0.73, "예시 과제 · 작업별 예상 시간 · 팀원별 부담률 · 할 일/진행 중/완료", 10, INK, True, valign=MSO_ANCHOR.TOP)
+rect(s, 7.17, 1.85, 4.98, 5.01, WHITE, line_color=LINE)
+s.shapes.add_picture(str(ASSETS / "proposal-sketch.png"), Inches(7.25), Inches(1.92), width=Inches(4.82), height=Inches(4.85))
+txt(s, 7.23, 6.8, 4.82, 0.2, "프로젝트4 기획서에 포함된 4화면 스케치", 7.5, MUTED, italic=True, align=PP_ALIGN.CENTER)
 
 
-# 07 — Task and submission
-s = new_content("과제 제출", "업무 카드에서 내용을 작성하고 제출까지", "담당자는 업무를 열어 결과를 작성하고, 캡처 이미지는 본문에 붙여 넣을 수 있습니다.")
-# mock task view
-rect(s, 0.78, 2.15, 7.17, 4.45, WHITE, line=LINE)
-rect(s, 0.78, 2.15, 7.17, 0.48, "F1F3F8", radius=True)
-text(s, 1.03, 2.23, 4.8, 0.28, "1팀 진행판  /  업무 열기", 10, color=MUTED, bold=True)
-pill(s, 6.53, 2.23, 1.13, "제출 전", fill=PALE_AMBER, color=AMBER, h=0.28, size=8)
-text(s, 1.05, 2.91, 5.55, 0.38, "웹페이지 UI 설계하기", 17, color=INK, bold=True)
-text(s, 1.05, 3.32, 5.7, 0.3, "담당자  김수종     ·     마감  12월 18일", 9.5, color=MUTED)
-line(s, 1.04, 3.72, 7.62, 3.72, LINE, 0.8)
-text(s, 1.06, 3.86, 2, 0.28, "과제 제출", 11, color=INK, bold=True)
-rect(s, 1.04, 4.22, 6.63, 1.54, "FCFCFE", line=LINE, radius=False)
-rect(s, 1.04, 4.22, 6.63, 0.32, "F4F5F9", radius=False)
-text(s, 1.18, 4.24, 5.9, 0.23, "B    I    U     왼쪽   가운데   오른쪽     • 글머리", 8.5, color=MUTED, bold=True)
-text(s, 1.2, 4.7, 5.9, 0.32, "작업 결과를 적고 캡처 이미지를 붙여 넣습니다.", 10, color="8A91A0")
-rect(s, 1.2, 5.14, 1.2, 0.43, "E9EDFA", radius=True)
-text(s, 1.31, 5.18, 0.99, 0.32, "화면 캡처", 8, color=BLUE, bold=True, align=PP_ALIGN.CENTER)
-rect(s, 1.04, 5.92, 4.45, 0.43, "F6F7FA", line=LINE, radius=True)
-text(s, 1.2, 5.98, 3.9, 0.27, "첨부 파일  ·  결과물.png     + 파일 찾기", 8.5, color=MUTED)
-rect(s, 6.1, 5.89, 1.56, 0.48, BLUE, radius=True)
-text(s, 6.2, 5.97, 1.36, 0.28, "제출하기", 9, color=WHITE, bold=True, align=PP_ALIGN.CENTER)
+# 08 Wireframe refinement: project creation + member conditions.
+s = content(8, "SCREEN 01–02", "01 프로젝트 생성  →  02 팀원 조건 등록", "기획서의 입력 예시를 그대로 살리고, 입력 순서를 단순하게 재구성했습니다.")
+x, y, w, h = screen_frame(s, 0.73, 1.94, 5.9, 4.75, "01", "프로젝트 생성")
+txt(s, x, y, w, 0.36, "새 팀플 만들기", 14, INK, True)
+field(s, x, y + 0.49, w, "프로젝트 이름", "인공지능 활용 사례 조사", 0.4)
+txt(s, x, y + 1.25, w, 0.19, "과제 안내문", 7.6, MUTED, True)
+rect(s, x, y + 1.48, w, 1.06, WHITE, line_color=LINE)
+txt(s, x + 0.12, y + 1.56, w - 0.24, 0.85, "4인 1조, 사례 조사 및 보고서 작성\nPPT 제작 후 10분 발표", 8.2, INK, valign=MSO_ANCHOR.TOP)
+field(s, x, y + 2.69, 2.25, "제출일", "12월 18일", 0.4)
+txt(s, x + 2.48, y + 2.78, 2.8, 0.28, "팀 참여 링크는 생성 후 공유", 7.8, MUTED)
+rect(s, x, y + 3.43, 1.72, 0.43, GREEN)
+txt(s, x + 0.09, y + 3.49, 1.54, 0.29, "팀방 만들기 →", 8.3, WHITE, True, PP_ALIGN.CENTER)
 
-rect(s, 8.3, 2.15, 4.25, 4.45, PALE_BLUE, radius=True)
-text(s, 8.66, 2.55, 3.56, 0.43, "제출 흐름", 16, color=INK, bold=True)
-for i, (a, b) in enumerate([
-    ("업무 열기", "담당자와 조건 확인"),
-    ("본문 작성", "서식·목록·캡처 삽입"),
-    ("파일 첨부", "결과물을 함께 제출"),
-    ("팀에 공유", "제출물이 팀 자료실에 표시"),
-]):
-    yy = 3.2 + i * 0.7
-    ellipse(s, 8.68, yy + 0.02, 0.36, 0.36, BLUE if i < 3 else GREEN)
-    text(s, 8.68, yy + 0.02, 0.36, 0.34, str(i + 1), 9, color=WHITE, bold=True, align=PP_ALIGN.CENTER)
-    text(s, 9.2, yy - 0.01, 2.8, 0.3, a, 11, color=INK, bold=True)
-    text(s, 9.2, yy + 0.31, 2.9, 0.27, b, 8.5, color=MUTED)
-footer(s, 7)
-
-
-# 08 — Shared files
-s = new_content("자료 공유", "제출 자료와 팀 파일을 자료실에서 함께", "파일은 올린 사람과 등록 시각을 표시하고, 팀원은 내려받을 수 있습니다.")
-rect(s, 0.78, 2.15, 7.18, 4.32, WHITE, line=LINE)
-text(s, 1.08, 2.43, 4.3, 0.37, "팀 자료실", 17, color=INK, bold=True)
-text(s, 1.08, 2.86, 4.8, 0.28, "업무 제출 파일과 팀 공용 자료", 9.5, color=MUTED)
-rect(s, 6.23, 2.42, 1.34, 0.42, WHITE, line=LINE, radius=True)
-text(s, 6.31, 2.49, 1.18, 0.25, "+ 파일 올리기", 8.5, color=INK, bold=True, align=PP_ALIGN.CENTER)
-line(s, 1.06, 3.34, 7.65, 3.34, LINE, 0.8)
-files = [("▧", "화면설계_최종.png", "김수종 · 428KB", "12.16  15:42"),
-         ("▧", "발표자료_초안.pptx", "이지은 · 396KB", "12.16  14:08"),
-         ("▧", "기획서_수정본.pdf", "박민호 · 512KB", "12.15  22:19")]
-for i, (icon, name, owner, time_str) in enumerate(files):
-    yy = 3.54 + i * 0.83
-    mini_icon(s, 1.08, yy + 0.08, icon, PALE_BLUE, BLUE)
-    text(s, 1.72, yy + 0.02, 3.1, 0.3, name, 10.5, color=INK, bold=True)
-    text(s, 1.72, yy + 0.37, 2.9, 0.23, owner + "   ·   " + time_str, 8.5, color=MUTED)
-    rect(s, 5.62, yy + 0.1, 1.15, 0.39, WHITE, line=LINE, radius=True)
-    text(s, 5.68, yy + 0.16, 1.03, 0.25, "↓ 다운로드", 8, color=INK, bold=True, align=PP_ALIGN.CENTER)
-    text(s, 6.94, yy + 0.14, 0.56, 0.28, "삭제", 8.5, color=RED, bold=True, align=PP_ALIGN.CENTER)
-    if i < 2:
-        line(s, 1.06, yy + 0.75, 7.65, yy + 0.75, LINE, 0.6)
-
-rect(s, 8.33, 2.15, 4.23, 4.32, NAVY, radius=True)
-text(s, 8.7, 2.56, 3.5, 0.42, "자료 권한", 16, color=WHITE, bold=True)
-for i, (head, body, tone) in enumerate([
-    ("팀원", "팀 자료 내려받기", "BFCDF5"),
-    ("자료 등록자", "자신이 올린 파일 삭제", "CFE5C9"),
-    ("업무 카드", "연결된 제출 자료도 함께 반영", "E6D8F3"),
-]):
-    yy = 3.28 + i * 0.82
-    ellipse(s, 8.72, yy + 0.03, 0.18, 0.18, tone)
-    text(s, 9.06, yy - 0.02, 2.8, 0.26, head, 10.5, color=WHITE, bold=True)
-    text(s, 9.06, yy + 0.3, 3.0, 0.27, body, 9, color="CCD5E4")
-text(s, 8.72, 5.93, 3.3, 0.24, "누가 올렸는지, 언제 올렸는지 확인", 8.5, color="AAB7CB")
-footer(s, 8)
+x, y, w, h = screen_frame(s, 6.83, 1.94, 5.78, 4.75, "02", "팀원 조건 등록")
+txt(s, x, y, w, 0.34, "팀원 4명 · 조건 입력", 13, INK, True)
+txt(s, x, y + 0.39, w, 0.23, "초대 링크 복사     참여 4/4", 7.7, MUTED)
+table_x, table_y = x, y + 0.75
+widths = [0.64, 2.53, 1.72]
+headers = ["ID", "선호 업무", "가용 시간"]
+xx = table_x
+for ww, header_text in zip(widths, headers):
+    rect(s, xx, table_y, ww, 0.34, PALE_GREEN)
+    txt(s, xx + 0.05, table_y + 0.04, ww - 0.1, 0.24, header_text, 7.5, GREEN, True)
+    xx += ww
+member_rows = [("A", "자료 조사", "4시간"), ("B", "보고서", "5시간"), ("C", "디자인", "5시간"), ("D", "발표", "4시간")]
+for i, row in enumerate(member_rows):
+    xx = table_x
+    yy = table_y + 0.34 + i * 0.49
+    for ww, value in zip(widths, row):
+        rect(s, xx, yy, ww, 0.49, WHITE, line_color=LINE, line_width=0.45)
+        txt(s, xx + 0.08, yy + 0.09, ww - 0.16, 0.28, value, 8, INK, value == row[0])
+        xx += ww
+rect(s, table_x, table_y + 2.52, 1.85, 0.43, GREEN)
+txt(s, table_x + 0.09, table_y + 2.59, 1.66, 0.28, "AI 분담안 생성", 8.3, WHITE, True, PP_ALIGN.CENTER)
+txt(s, table_x + 2.06, table_y + 2.59, 2.5, 0.28, "입력 후 언제든 수정", 7.5, MUTED)
 
 
-# 09 — Progress & chat
-s = new_content("진행 확인", "교수는 전체를 보고, 학생은 자기 팀에 집중", "권한과 화면을 역할에 따라 나눠 필요한 정보를 빠르게 찾습니다.")
-rect(s, 0.78, 2.15, 7.05, 4.42, WHITE, line=LINE)
-pill(s, 1.06, 2.42, 1.26, "교수 화면", fill=PALE_BLUE, color=BLUE)
-text(s, 1.06, 2.96, 5.5, 0.34, "팀별 진행 현황", 16, color=INK, bold=True)
-text(s, 1.06, 3.35, 5.8, 0.27, "완료 업무 · 담당자 · 진행률을 한 화면에서", 9.5, color=MUTED)
-teams = [("1팀", "2 / 4", 0.5, BLUE), ("2팀", "1 / 4", 0.25, GREEN), ("3팀", "3 / 4", 0.75, VIOLET)]
-for i, (name, count, frac, tone) in enumerate(teams):
-    yy = 3.91 + i * 0.73
-    rect(s, 1.05, yy, 6.3, 0.57, "F8F9FC", radius=True)
-    text(s, 1.23, yy + 0.12, 0.62, 0.29, name, 10, color=INK, bold=True)
-    text(s, 2.06, yy + 0.12, 0.7, 0.29, count, 8.5, color=MUTED)
-    rect(s, 2.99, yy + 0.2, 3.48, 0.15, "E4E8F0", radius=True)
-    rect(s, 2.99, yy + 0.2, 3.48 * frac, 0.15, tone, radius=True)
-    text(s, 6.62, yy + 0.1, 0.48, 0.31, f"{int(frac*100)}%", 9, color=tone, bold=True, align=PP_ALIGN.RIGHT)
+# 09 Wireframe refinement: AI draft + Kanban board.
+s = content(9, "SCREEN 03–04", "03 분담안을 검토하고  →  04 팀 진행판에서 실행", "AI 시간 추정과 담당자를 비교한 다음, 팀원이 상태를 갱신합니다.")
+x, y, w, h = screen_frame(s, 0.73, 1.94, 6.12, 4.75, "03", "분담안 검토")
+txt(s, x, y, w, 0.29, "AI 예상 시간 · 팀원 합의 후 확정", 8.2, MUTED)
+cols = [1.77, 0.76, 0.89]
+heads = ["업무", "담당", "예상 시간"]
+tx = x
+for ww, val in zip(cols, heads):
+    rect(s, tx, y + 0.42, ww, 0.32, PALE_GREEN)
+    txt(s, tx + 0.06, y + 0.46, ww - 0.12, 0.23, val, 7.3, GREEN, True)
+    tx += ww
+tasks = [("자료 조사", "A", "3시간"), ("보고서", "B", "3.5시간"),
+         ("PPT 제작", "C", "3.5시간"), ("발표 준비", "D", "3시간")]
+for i, row in enumerate(tasks):
+    tx = x
+    yy = y + 0.74 + i * 0.4
+    for ww, val in zip(cols, row):
+        rect(s, tx, yy, ww, 0.4, WHITE, line_color=LINE, line_width=0.45)
+        txt(s, tx + 0.07, yy + 0.08, ww - 0.14, 0.23, val, 7.6, INK, val == row[1])
+        tx += ww
+txt(s, x, y + 2.46, w, 0.24, "가용 시간 대비 부담률", 8.1, INK, True)
+loads = [("A", 75), ("B", 70), ("C", 70), ("D", 75)]
+for i, (member, pct) in enumerate(loads):
+    yy = y + 2.78 + i * 0.29
+    txt(s, x, yy, 0.28, 0.2, member, 7.3, MUTED, True)
+    bar(s, x + 0.43, yy + 0.05, 2.82, pct, GREEN, 0.1)
+    txt(s, x + 3.36, yy - 0.01, 0.51, 0.21, f"{pct}%", 7.3, GREEN, True, PP_ALIGN.RIGHT)
+rect(s, x + 3.98, y + 2.82, 1.22, 0.44, GREEN)
+txt(s, x + 4.06, y + 2.89, 1.06, 0.28, "분담 확정", 7.8, WHITE, True, PP_ALIGN.CENTER)
 
-rect(s, 8.16, 2.15, 4.4, 4.42, WHITE, line=LINE)
-pill(s, 8.44, 2.42, 1.12, "채팅", fill=PALE_GREEN, color=GREEN)
-text(s, 8.44, 2.96, 3.6, 0.34, "업무 옆에서 바로 소통", 15, color=INK, bold=True)
-for i, (speaker, msg, incoming) in enumerate([
-    ("팀원", "기획 화면 올렸어요!", True),
-    ("나", "확인했어요. 자료실에도 있어요.", False),
-    ("교수", "이번 주까지 제출 상황 확인해 주세요.", True),
-]):
-    yy = 3.65 + i * 0.73
-    bx = 8.47 if incoming else 9.42
-    bw = 3.45 if incoming else 2.76
-    rect(s, bx, yy, bw, 0.57, "F1F3F8" if incoming else PALE_BLUE, radius=True)
-    text(s, bx + 0.14, yy + 0.04, bw - 0.28, 0.19, speaker, 7.5, color=MUTED, bold=True)
-    text(s, bx + 0.14, yy + 0.25, bw - 0.28, 0.24, msg, 8.2, color=INK)
-rect(s, 8.46, 5.99, 3.57, 0.34, "F6F7FA", line=LINE, radius=True)
-text(s, 8.58, 6.03, 3.3, 0.25, "팀 전체  ·  팀원 1:1  ·  교수:팀", 8, color=MUTED, align=PP_ALIGN.CENTER)
-footer(s, 9)
-
-
-# 10 — Interface / responsive screenshots
-s = new_content("화면 설계", "한눈에 읽히는 작업실, 화면 크기에 맞춰", "랜딩 화면의 미리보기는 조작 없이 사용 흐름을 안내하고, 작업 화면은 반응형으로 구성합니다.")
-rect(s, 0.72, 2.12, 7.38, 4.47, WHITE, line=LINE)
-s.shapes.add_picture(str(ASSETS / "landing-desktop.png"), Inches(0.8), Inches(2.2), width=Inches(7.22), height=Inches(4.25))
-rect(s, 8.45, 2.08, 2.37, 4.56, NAVY, radius=True)
-s.shapes.add_picture(str(ASSETS / "landing-mobile.png"), Inches(8.55), Inches(2.2), width=Inches(2.17), height=Inches(4.4))
-rect(s, 10.98, 2.25, 1.55, 3.97, PALE_BLUE, radius=True)
-text(s, 11.16, 2.58, 1.21, 0.67, "모바일\n첫 화면", 13, color=INK, bold=True, valign=MSO_ANCHOR.TOP)
-for i, label in enumerate(["큰 제목과\n한 가지 주요 행동", "사용 흐름을\n스크롤로 안내", "팀별 정보는\n카드로 정리"]):
-    yy = 3.46 + i * 0.78
-    ellipse(s, 11.17, yy + 0.02, 0.17, 0.17, BLUE if i < 2 else GREEN)
-    text(s, 11.42, yy - 0.03, 0.96, 0.53, label, 8.3, color=MUTED, valign=MSO_ANCHOR.TOP)
-text(s, 0.86, 6.69, 7.2, 0.22, "화면 예시: 랜딩 페이지에서 보는 교수 작업실·모바일 미리보기", 8, color=MUTED)
-footer(s, 10)
-
-
-# 11 — Architecture
-s = new_content("기술 구성", "웹 화면·데이터·AI 요청을 분리한 구조", "비밀키는 브라우저 코드에 두지 않고 Worker 환경에 보관합니다.")
-nodes = [
-    (0.8, "React + Vite", "TeamBalance 웹 화면\n로그인 · 팀 작업실", BLUE, PALE_BLUE),
-    (4.23, "Cloudflare Worker", "팀 데이터 요청 검증\nGemini 호출 중계", NAVY, "E9EDF5"),
-    (8.02, "Firebase", "Authentication\nFirestore 데이터", AMBER, PALE_AMBER),
-    (8.02, "Gemini API", "과제 기반\n역할 분담 초안", GREEN, PALE_GREEN),
+x, y, w, h = screen_frame(s, 7.04, 1.94, 5.57, 4.75, "04", "팀 진행판")
+txt(s, x, y, w, 0.3, "인공지능 활용 사례 조사", 11.5, INK, True)
+txt(s, x, y + 0.36, w, 0.23, "마감 12/18    ·    완료 1/4 (25%)", 7.5, MUTED)
+bar(s, x, y + 0.68, w, 25, GREEN, 0.12)
+kanban = [
+    ("할 일", [("PPT 제작", "C · 12/12"), ("발표 준비", "D · 12/14")]),
+    ("진행 중", [("보고서", "B · 12/10")]),
+    ("완료", [("자료 조사", "A · 12/08")]),
 ]
-for x, head, body, fg, bg in nodes:
-    y = 2.55 if head != "Gemini API" else 4.53
-    h = 1.28 if head != "Gemini API" else 1.16
-    rect(s, x, y, 2.75 if x < 8 else 3.38, h, WHITE, line=LINE)
-    pill(s, x + 0.2, y + 0.16, 1.28 if len(head) < 15 else 1.7, head, fill=bg, color=fg, h=0.31, size=8)
-    text(s, x + 0.2, y + 0.6, 2.45 if x < 8 else 2.95, 0.48, body, 9.5, color=MUTED, valign=MSO_ANCHOR.TOP)
-text(s, 3.58, 2.93, 0.46, 0.34, "→", 21, color=BLUE, bold=True, align=PP_ALIGN.CENTER)
-text(s, 7.26, 2.93, 0.48, 0.34, "↔", 21, color=BLUE, bold=True, align=PP_ALIGN.CENTER)
-line(s, 5.57, 3.9, 5.57, 5.02, "AAB5CA", 1.4)
-text(s, 5.75, 4.23, 1.95, 0.34, "역할 분담 요청만 전달", 8.3, color=MUTED)
-line(s, 6.7, 4.83, 7.72, 4.83, "AAB5CA", 1.4)
-text(s, 6.84, 4.43, 0.77, 0.24, "API 요청", 8, color=MUTED)
-rect(s, 0.81, 6.1, 11.63, 0.49, "EDEFF5", radius=True)
-text(s, 1.03, 6.18, 11.2, 0.28, "배포: Vercel 웹 앱  ·  Firebase 계정·데이터  ·  Worker 서버 측 Gemini 키 관리", 10, color=INK, bold=True)
-footer(s, 11)
+gap = 0.12
+cw = (w - 2 * gap) / 3
+for i, (colname, cards) in enumerate(kanban):
+    cx = x + i * (cw + gap)
+    rect(s, cx, y + 0.97, cw, 2.44, "F4F6F3", line_color=LINE, line_width=0.55)
+    rect(s, cx, y + 0.97, cw, 0.37, PALE_GREEN if i != 2 else "E4EBE6")
+    txt(s, cx + 0.08, y + 1.03, cw - 0.16, 0.23, colname, 7.3, GREEN, True)
+    for j, (taskname, meta) in enumerate(cards):
+        ky = y + 1.48 + j * 0.82
+        rect(s, cx + 0.08, ky, cw - 0.16, 0.69, WHITE, line_color=LINE, line_width=0.5)
+        txt(s, cx + 0.14, ky + 0.08, cw - 0.28, 0.23, taskname, 7.4, INK, True)
+        txt(s, cx + 0.14, ky + 0.38, cw - 0.28, 0.18, meta, 6.4, MUTED)
+txt(s, x, y + 3.51, w, 0.19, "상태를 바꾸면 팀 진행률에 반영", 7.3, MUTED)
 
 
-# 12 — Demo scenario
-s = new_content("시연", "발표에서는 이 순서로 핵심 흐름을 보여줍니다", "교수 계정 하나와 학생 계정 두 개를 준비하면 방 생성부터 제출까지 이어서 시연할 수 있습니다.")
-demo = [
-    ("01", "교수 로그인", "새 수업방을 만들고\n과제·마감일 입력", BLUE),
-    ("02", "코드 참여", "학생 계정으로 방에 들어와\n팀 배정 확인", VIOLET),
-    ("03", "AI 초안", "역할 분담안 생성 후\n담당자·시간 검토", GREEN),
-    ("04", "업무 제출", "본문과 캡처·파일을\n작성해 제출", AMBER),
-    ("05", "진행 확인", "교수 화면·자료실·채팅에서\n팀 결과 확인", BLUE),
+# 10 Design guide / visual language
+s = content(10, "DESIGN SYSTEM", "차분한 학습 협업 도구답게, 정보 위계를 먼저", "기획서의 색·글꼴·간격을 기준으로 화면을 일관되게 설계합니다.")
+txt(s, 0.85, 2.06, 4.5, 0.3, "DESIGN TOKENS", 8.5, GREEN, True)
+swatches = [(GREEN, "주색  #244B42"), (BG, "배경  #F7F8F5"),
+            (AMBER, "강조  #B45309"), (INK, "본문  #202924")]
+for i, (color, caption) in enumerate(swatches):
+    yy = 2.54 + i * 0.66
+    rect(s, 0.86, yy, 0.65, 0.41, color, line_color=LINE if color == BG else None)
+    txt(s, 1.72, yy + 0.04, 2.9, 0.28, caption, 9.5, INK, True)
+rule(s, 0.86, 5.42, 5.04, 5.42, LINE, 0.8)
+txt(s, 0.87, 5.62, 4.5, 0.6, "Pretendard  ·  14–16px 본문\n24px 제목  ·  8px 간격  ·  6px 모서리", 9.3, MUTED, valign=MSO_ANCHOR.TOP)
+
+txt(s, 6.12, 2.06, 5.65, 0.3, "SCREEN PRINCIPLES", 8.5, GREEN, True)
+principles = [
+    ("01", "표와 진행판 중심", "정보를 모으되, 모든 구역을 같은 카드로 만들지 않음"),
+    ("02", "짧고 구체적인 문구", "“분담안을 검토하세요”처럼 행동을 직접 안내"),
+    ("03", "추정값을 명확하게", "AI 예상 시간임을 표시하고 담당자가 수정 가능"),
+    ("04", "색만으로 상태 구분 금지", "상태 이름과 진행 정보를 함께 표시"),
 ]
-for i, (num, head, body, tone) in enumerate(demo):
-    x = 0.78 + i * 2.51
-    ellipse(s, x + 0.71, 2.43, 0.56, 0.56, tone)
-    text(s, x + 0.71, 2.47, 0.56, 0.45, num, 10, color=WHITE, bold=True, align=PP_ALIGN.CENTER)
-    if i < 4:
-        line(s, x + 1.31, 2.72, x + 2.43, 2.72, "CAD2E0", 1.5)
-    rect(s, x, 3.29, 2.0, 1.88, WHITE, line=LINE)
-    text(s, x + 0.17, 3.52, 1.66, 0.38, head, 14, color=INK, bold=True, align=PP_ALIGN.CENTER)
-    text(s, x + 0.16, 4.08, 1.68, 0.73, body, 9.2, color=MUTED, align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.TOP)
-rect(s, 0.81, 5.69, 11.72, 0.68, NAVY, radius=True)
-text(s, 1.08, 5.84, 2.26, 0.31, "시연 계정 준비", 11, color=WHITE, bold=True)
-text(s, 3.25, 5.84, 8.8, 0.31, "교수 1명 · 학생 2명 · 과제 예시 1개 · 테스트 파일 1개", 10, color="D6DEEB")
-footer(s, 12)
+for i, (n, title, desc) in enumerate(principles):
+    yy = 2.53 + i * 0.87
+    txt(s, 6.15, yy, 0.44, 0.29, n, 8, AMBER, True)
+    txt(s, 6.75, yy, 2.5, 0.29, title, 10.5, INK, True)
+    txt(s, 6.75, yy + 0.34, 5.15, 0.33, desc, 8.6, MUTED)
+    rule(s, 6.14, yy + 0.72, 12.03, yy + 0.72, LINE, 0.55)
+txt(s, 6.15, 6.22, 5.85, 0.39, "레퍼런스: Trello의 칸반 상태 구분 · Linear의 정보 위계\n화면·로고는 복제하지 않고 재해석, 글꼴·아이콘 라이선스 표기 점검", 7.3, MUTED, valign=MSO_ANCHOR.TOP)
 
 
-# 13 — Value, caveats, roadmap
-s = new_content("기대 효과", "작업을 투명하게 만들고, AI는 검토 가능한 제안으로", "현재 기능의 역할과 다음에 검증할 내용을 함께 정리합니다.")
-rect(s, 0.78, 2.16, 5.78, 3.95, PALE_GREEN, radius=True)
-text(s, 1.12, 2.5, 4.95, 0.38, "기대하는 변화", 17, color=INK, bold=True)
-for i, item in enumerate([
-    "업무 담당과 제출 기준을 팀 안에 명확히 공유",
-    "교수는 팀별 진행 상황을 모아 확인",
-    "제출 파일과 팀 자료를 한 공간에 축적",
-    "역할 분담 논의를 초안에서 빠르게 시작",
+# 11 MVP scope
+s = content(11, "MVP SCOPE", "핵심 세 기능을 먼저 완성하고, 자동화는 단계적으로", "기획서 초안의 MVP와 제외 범위를 구분해 발표합니다.")
+txt(s, 0.85, 2.12, 5.3, 0.31, "MVP  ·  우선 구현", 9, GREEN, True)
+mvp = [
+    ("01", "팀방 생성·참여", "초대 링크·코드, 팀원 조건 입력"),
+    ("02", "AI 분석·분담안", "작업 목록·예상 시간·부담률 비교"),
+    ("03", "공동 진행판", "담당자 필터·마감·상태·진행률"),
+]
+for i, (num, head, desc) in enumerate(mvp):
+    yy = 2.58 + i * 0.95
+    rect(s, 0.84, yy, 5.46, 0.77, WHITE, line_color=LINE)
+    txt(s, 1.04, yy + 0.17, 0.44, 0.33, num, 9, AMBER, True)
+    txt(s, 1.63, yy + 0.11, 3.95, 0.27, head, 11, INK, True)
+    txt(s, 1.63, yy + 0.42, 4.25, 0.22, desc, 8.4, MUTED)
+
+txt(s, 7.02, 2.12, 5.15, 0.31, "LATER  ·  후순위", 9, AMBER, True)
+for i, (head, desc) in enumerate([
+    ("미완료 업무 재배정 제안", "부족 시간과 팀 상황을 다시 검토"),
+    ("변경 이력", "담당·예상 시간 수정 기록"),
+    ("종료 시 수행 요약", "팀의 결과를 정리"),
 ]):
-    bullet(s, 1.14, 3.16 + i * 0.58, 4.95, item, size=10.5, dot=GREEN, h=0.46)
-rect(s, 6.8, 2.16, 5.74, 3.95, WHITE, line=LINE)
-text(s, 7.14, 2.5, 4.92, 0.38, "운영 시 확인할 점", 17, color=INK, bold=True)
-for i, (head, body) in enumerate([
-    ("AI 제안", "담당자가 적절한지 사람이 검토"),
-    ("사용량", "Gemini API 요청 한도·사용량 확인"),
-    ("첨부", "현재 파일 크기 제한을 안내"),
-    ("다음 단계", "팀 사용자 시연 후 혼동 지점 개선"),
+    yy = 2.59 + i * 0.86
+    txt(s, 7.04, yy, 5.1, 0.28, head, 11, INK, True)
+    txt(s, 7.04, yy + 0.34, 5.1, 0.27, desc, 8.5, MUTED)
+    rule(s, 7.04, yy + 0.68, 12.06, yy + 0.68, LINE, 0.55)
+rect(s, 0.84, 5.86, 11.3, 0.61, PALE_AMBER)
+txt(s, 1.07, 5.99, 10.83, 0.31, "범위에서 제외: 보고서 자동 생성 · 교수용 평가 기능. 팀이 결과를 검토하고 제출하는 데 집중합니다.", 9.3, AMBER, True)
+
+
+# 12 Technical plan versus current implementation
+s = content(12, "TECH STACK", "기획안에서 구현으로 오며 기술 구성이 바뀌었습니다", "발표에서는 최초 계획과 현재 서비스 구성을 구분해 설명합니다.")
+txt(s, 0.87, 2.12, 5.3, 0.32, "기획서 초안", 15, MUTED, True)
+rule(s, 0.87, 2.58, 5.98, 2.58, LINE, 1)
+for i, (name, desc) in enumerate([
+    ("React + Vite + TypeScript", "사용자 화면"),
+    ("Vercel Functions", "Gemini API·권한 검증"),
+    ("Supabase", "인증 · PostgreSQL · RLS"),
 ]):
-    yy = 3.12 + i * 0.63
-    text(s, 7.15, yy, 1.0, 0.27, head, 9.5, color=BLUE, bold=True)
-    text(s, 8.25, yy, 3.8, 0.3, body, 9.5, color=MUTED)
-rect(s, 0.82, 6.34, 11.68, 0.42, "F2EEE3", radius=True)
-text(s, 1.03, 6.39, 11.25, 0.3, "향후 개선: AI 입력을 간결하게 다듬고, 요청 한도와 결과 품질을 점검하며 LMS 연동 가능성을 검토", 9.5, color="725A2D", bold=True)
-footer(s, 13)
+    yy = 2.91 + i * 0.77
+    txt(s, 0.91, yy, 3.33, 0.3, name, 10, INK, True)
+    txt(s, 0.91, yy + 0.34, 4.55, 0.28, desc, 8.8, MUTED)
+
+txt(s, 6.54, 2.12, 5.5, 0.32, "현재 구현", 15, GREEN, True)
+rule(s, 6.54, 2.58, 12.27, 2.58, GREEN, 1)
+for i, (name, desc) in enumerate([
+    ("React + Vite + TypeScript", "Vercel에 프론트엔드 배포"),
+    ("Firebase Auth + Firestore", "로그인·계정·팀 데이터"),
+    ("Cloudflare Worker + Gemini", "팀 요청 검증·AI 호출 중계"),
+]):
+    yy = 2.91 + i * 0.77
+    txt(s, 6.58, yy, 3.55, 0.3, name, 10, GREEN, True)
+    txt(s, 6.58, yy + 0.34, 4.75, 0.28, desc, 8.8, MUTED)
+
+rect(s, 0.88, 5.54, 11.34, 0.86, GREEN)
+txt(s, 1.13, 5.68, 10.8, 0.26, "중요한 보안 원칙은 유지", 9, "E1E9E3", True)
+txt(s, 1.13, 5.99, 10.7, 0.29, "Gemini 키는 브라우저에 넣지 않고 Worker의 서버 환경변수에 저장합니다.", 10, WHITE, True)
 
 
-# 14 — Closing
+# 13 Privacy, risks, and success criteria
+s = content(13, "VALIDATION", "개인정보와 AI 오류를 설명하고, 성공 기준으로 검증", "기획서의 사용자 테스트와 안정성 기준은 실제 통과 결과가 아니라 검증 계획으로 표시합니다.")
+txt(s, 0.85, 2.08, 3.52, 0.29, "개인정보 경계", 11, GREEN, True)
+rule(s, 0.85, 2.49, 4.1, 2.49, GREEN, 1)
+txt(s, 0.88, 2.72, 3.26, 1.14,
+    "현재 계정에는 학교·실명·학번/교번·이메일이 필요합니다.\nGemini 요청에는 이름·이메일 대신 내부 ID를 사용합니다.",
+    9.3, INK, valign=MSO_ANCHOR.TOP)
+txt(s, 0.88, 4.15, 3.25, 0.77,
+    "AI 요청에는 이름·이메일을 보내지 않고 내부 ID를 씁니다. 공개 전에는 보관 기간·탈퇴·삭제 안내를 분명히 합니다.",
+    8.7, MUTED, valign=MSO_ANCHOR.TOP)
+
+txt(s, 4.76, 2.08, 3.45, 0.29, "실패 대응", 11, GREEN, True)
+rule(s, 4.76, 2.49, 8.22, 2.49, GREEN, 1)
+for i, line_text in enumerate(["AI 호출 실패 → 수동 등록·배정", "중복·누락 → JSON 검사 후 재시도", "불균형 → 예상값 수정·팀 합의"]):
+    yy = 2.75 + i * 0.59
+    txt(s, 4.79, yy, 3.23, 0.38, line_text, 9.2, INK, valign=MSO_ANCHOR.TOP)
+
+txt(s, 8.83, 2.08, 3.4, 0.29, "검증 기준", 11, GREEN, True)
+rule(s, 8.83, 2.49, 12.29, 2.49, GREEN, 1)
+for i, line_text in enumerate(["3명 테스트 · 2명 이상 3분 내 분담 완료", "작업 5건에서 누락·중복 배정 없음", "다른 팀방 접근 차단 · AI 실패 시 대체"]):
+    yy = 2.75 + i * 0.59
+    txt(s, 8.85, yy, 3.36, 0.42, line_text, 8.8, INK, valign=MSO_ANCHOR.TOP)
+
+rect(s, 0.87, 5.35, 11.38, 1.06, PALE_GREEN)
+txt(s, 1.1, 5.52, 1.5, 0.28, "계획 일정", 9, GREEN, True)
+timeline = [("11/27", "기획·벤치마킹"), ("12/04", "방·AI 구현"), ("12/11", "진행판·검증"), ("12/18", "공개 시연")]
+for i, (date, task) in enumerate(timeline):
+    xx = 2.48 + i * 2.38
+    dot(s, xx, 5.62, 0.14, AMBER if i == 3 else GREEN)
+    if i < 3:
+        rule(s, xx + 0.16, 5.69, xx + 2.23, 5.69, SAGE, 1)
+    txt(s, xx - 0.05, 5.84, 0.95, 0.2, date, 7.8, GREEN, True)
+    txt(s, xx - 0.05, 6.09, 1.9, 0.21, task, 7.5, MUTED)
+txt(s, 0.9, 6.63, 11.0, 0.21, "※ 일정 및 성공 기준은 기획서 초안이며, 실제 테스트 결과는 별도로 기록합니다.", 7.5, MUTED, italic=True)
+
+
+# 14 Closing and demo link
 s = prs.slides.add_slide(blank)
 s.background.fill.solid()
-s.background.fill.fore_color.rgb = rgb(NAVY)
-ellipse(s, 9.5, -1.6, 5.4, 5.4, BLUE)
-ellipse(s, 10.5, 4.9, 4.7, 4.7, GREEN)
-text(s, 0.88, 0.72, 3.2, 0.38, "TeamBalance", 17, color=WHITE, bold=True)
-pill(s, 0.89, 1.62, 1.22, "한 줄 요약", fill="2B3854", color="C8D2EF", h=0.34, size=9)
-text(s, 0.86, 2.2, 7.3, 1.45, "팀이 함께 일한 과정이\n결과물까지 이어지도록", 31, color=WHITE, bold=True, valign=MSO_ANCHOR.TOP)
-text(s, 0.9, 4.15, 6.5, 0.72, "역할 분담 · 업무 제출 · 자료 공유 · 팀별 진행 확인", 14, color="D6DCE8")
-rect(s, 0.9, 5.27, 5.85, 0.68, "2B3854", radius=True)
-tb = text(s, 1.12, 5.42, 5.4, 0.35, DEMO_URL, 13, color="DCE5FF", bold=True)
-for p in tb.text_frame.paragraphs:
-    for r in p.runs:
-        r.hyperlink.address = DEMO_URL
-text(s, 0.9, 6.24, 5.9, 0.35, "질문 감사합니다", 12, color="AEBBD1")
-rect(s, 7.63, 1.13, 4.73, 4.95, WHITE, radius=True)
-s.shapes.add_picture(str(ASSETS / "landing-mobile.png"), Inches(8.77), Inches(1.26), width=Inches(2.18), height=Inches(4.72))
-text(s, 7.98, 6.35, 4.1, 0.28, "교수와 학생의 팀 프로젝트 작업실", 9, color="D6DCE8", align=PP_ALIGN.CENTER)
+s.background.fill.fore_color.rgb = rgb(GREEN)
+rect(s, 8.22, 0, 5.113, 7.5, BG)
+txt(s, 0.84, 0.62, 3.8, 0.28, "TEAM BALANCE   /   PROJECT 4", 8.5, "D7E3DC", True)
+txt(s, 0.81, 1.52, 6.8, 0.42, "한 팀의 과제를", 20, WHITE, True)
+txt(s, 0.81, 2.03, 6.9, 1.25, "함께 나눌 수 있는\n작업으로 바꾸다", 30, WHITE, True, valign=MSO_ANCHOR.TOP)
+rule(s, 0.85, 3.7, 6.91, 3.7, "688279", 0.8)
+txt(s, 0.87, 4.0, 6.4, 0.67, "AI가 제안하고, 팀이 검토하고,\n모두가 진행을 이어갑니다.", 14, "E2EAE4", valign=MSO_ANCHOR.TOP)
+txt(s, 0.89, 5.47, 1.45, 0.23, "서비스 시연", 8, "D2DFD7", True)
+demo_box = txt(s, 0.87, 5.83, 6.82, 0.43, DEMO_URL, 12.5, WHITE, True, link=DEMO_URL)
+rule(s, 0.87, 6.34, 7.48, 6.34, "688279", 0.8)
+txt(s, 0.88, 6.59, 5.5, 0.28, "질문 감사합니다", 10, "D2DFD7")
+
+txt(s, 8.75, 0.78, 3.8, 0.34, "TEAM FLOW", 8.5, GREEN, True)
+txt(s, 8.75, 1.31, 3.84, 0.67, "공지에서\n진행판까지", 22, INK, True, valign=MSO_ANCHOR.TOP)
+closing_steps = [("01", "과제 생성"), ("02", "팀원 조건"), ("03", "AI 분담 검토"), ("04", "공동 진행판")]
+for i, (num, name) in enumerate(closing_steps):
+    yy = 2.63 + i * 0.78
+    txt(s, 8.78, yy, 0.49, 0.26, num, 8, AMBER, True)
+    txt(s, 9.48, yy - 0.03, 2.82, 0.31, name, 11, GREEN, True)
+    rule(s, 9.48, yy + 0.43, 12.38, yy + 0.43, LINE, 0.55)
+rect(s, 8.75, 6.08, 3.82, 0.64, PALE_AMBER)
+txt(s, 8.95, 6.21, 3.42, 0.33, "작은 팀의 일부터 덜 복잡하게", 9, AMBER, True)
 
 
-prs.core_properties.title = "TeamBalance 발표자료"
-prs.core_properties.subject = "대학 팀 프로젝트 역할 분담 및 협업 서비스"
+prs.core_properties.title = "TeamBalance 프로젝트 발표"
+prs.core_properties.subject = "프로젝트 4 기획서 초안 기반 발표 자료"
 prs.core_properties.author = "김수종"
-prs.core_properties.keywords = "TeamBalance, 팀 프로젝트, AI 역할 분담"
+prs.core_properties.keywords = "TeamBalance, 프로젝트4, Gemini API, 팀 업무 분담"
 prs.save(OUT)
-print(f"Saved {OUT} ({len(prs.slides)} slides)")
+print(f"Saved presentation with {len(prs.slides)} slides.")
