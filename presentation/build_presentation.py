@@ -92,7 +92,8 @@ def txt(slide, x, y, w, h, value, size=14, color=INK, bold=False,
         run = p.add_run()
         run.text = row
         run.font.name = font
-        run.font.size = Pt(size)
+        # Projector readability: boost labels and body copy; preserve display titles.
+        run.font.size = Pt(size * 1.32 if size < 16 else size)
         run.font.bold = bold
         run.font.italic = italic
         run.font.color.rgb = rgb(color)
