@@ -72,7 +72,9 @@
 .shell .avatar { background: #e5edfe; color: #2b5393; }.shell .avatar[data-color="1"] { background: #dfefe8; color: #25674f; }.shell .avatar[data-color="2"] { background: #fbe8dc; color: #7e4d34; }
 .shell .lane { --lane-accent: #4662a6; background: #edf2f8; padding: 12px; }
 .shell .lane[data-status="완료"] { --lane-accent: #28735d; background: #e8f2ee; }
+.shell .lane { max-height: min(68vh,720px); overflow-y: auto; overscroll-behavior-y: contain; scrollbar-gutter: stable; -webkit-overflow-scrolling: touch; }
 .shell .lane h3 { display: flex; align-items: center; gap: 7px; margin-bottom: 10px; }
+.shell .lane h3 { position: sticky; top: -12px; z-index: 1; padding: 8px 0; background: inherit; }
 .shell .lane h3::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--lane-accent); }
 .shell .lane h3 span { padding: 2px 7px; color: var(--lane-accent); background: #fff; border-radius: 12px; font-size: .73rem; }
 .lane-empty { padding: 18px 8px; border: 1px dashed #aab7c180; border-radius: 8px; text-align: center; color: #56667b; font-size: .8rem; }
@@ -212,16 +214,18 @@
 .chat-head { display: flex; align-items: center; gap: 8px; padding: 13px 15px; border-bottom: 1px solid #e3e9f2; }
 .chat-head > svg { color: #4056a1; }
 .chat-head h2 { flex: 1; font-size: 1rem; }
-.chat-channels { display: flex; gap: 7px; padding: 10px 12px; }
-.chat-channels button { flex: none; }
-.chat-channels select { min-width: 0; flex: 1; }
-.chat-channels:has([aria-pressed]):has([aria-label="1:1 채팅 팀원"]) { flex-wrap: wrap; }
-.chat-channels select[aria-label="1:1 채팅 팀원"] { min-width: min(100%,125px); }
+.chat-channels { display: grid; gap: 4px; min-width: 0; padding: 8px 12px 5px; }
+.chat-channel-tabs { display: flex; align-items: center; gap: 6px; min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; padding: 2px 1px 5px; scrollbar-width: thin; }
+.chat-channel-tab { display: inline-flex; flex: none; align-items: center; gap: 7px; min-height: 34px; padding: 5px 10px; border: 1px solid #d9e0eb; border-radius: 8px; background: #fff; color: #42536c; font: inherit; font-size: .78rem; font-weight: 700; white-space: nowrap; cursor: pointer; }
+.chat-channel-tab:hover { border-color: #9cacc4; background: #f7f9fc; }
+.chat-channel-tab[aria-pressed="true"] { border-color: #4056a1; background: #4056a1; color: #fff; }
+.chat-new-dot { display: inline-block; flex: none; width: 9px; height: 9px; border: 1.5px solid #fff; border-radius: 50%; background: #e3333b; box-shadow: 0 0 0 1px #e3333b55; }
+.chat-tabs-label { flex: none; padding-inline: 3px; color: #6b778b; font-size: .72rem; font-weight: 800; }
+.chat-no-peers { flex: none; padding: 6px 8px; color: #727d8f; font-size: .76rem; }
 .task-targets { display: flex; flex-wrap: wrap; gap: 8px 12px; margin: 0; padding: 8px 12px; border: 1px solid #dce3ed; border-radius: 9px; }
 .task-targets legend { font-size: .85rem; font-weight: 700; }
 .task-targets label { display: inline-flex; gap: 5px; align-items: center; }
 .task-targets input { min-height: auto; width: auto; }
-.chat-channels select:disabled { cursor: default; }
 .chat-size { display: flex; align-items: center; gap: 10px; padding: 8px 12px; color: #485570; font-size: .8rem; }
 .chat-size input { flex: 1; min-width: 0; min-height: auto; padding: 0; accent-color: #4056a1; }
 .chat-messages {

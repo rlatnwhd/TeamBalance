@@ -40,15 +40,26 @@ export function TeamChat({room,team,user,store}: {room:Room;team:Team;user:User;
     {resizing && <label className="chat-size">채팅창 높이 <input type="range" min={mobile ? 42 : 20} max={mobile ? 95 : 70}
       value={height || (mobile ? 72 : 29)} onChange={event=>setHeight(Number(event.currentTarget.value))} /></label>}
     <div className="chat-channels">
-      {room.teacher ? <select aria-label="대화할 팀" value={chatTeam.id} onChange={event=>setSelectedTeam(event.target.value)}>
-        {room.teams.map(entry=><option key={entry.id} value={entry.id}>{entry.name}</option>)}
-      </select> : <>
-        <Button variant={recipient || faculty ? undefined : 'primary'} icon="users" aria-pressed={!recipient && !faculty} onClick={()=>{setFacultyChat(false);setPeer('');}}>팀 전체</Button>
-        {room.type==='class' && <Button variant={faculty ? 'primary' : undefined} icon="book" aria-pressed={faculty} onClick={()=>{setFacultyChat(true);setPeer('');}}>교수와 대화</Button>}
-        <select aria-label="1:1 채팅 팀원" value={recipient?.id ?? ''} disabled={!peers.length} onChange={event=>{setFacultyChat(false);setPeer(event.target.value);}}>
-          <option value="">{peers.length ? '1:1 채팅' : '1:1 채팅 팀원 없음'}</option>
-          {peers.map(member=><option key={member.id} value={member.id}>{displayName(member)}</option>)}
-        </select>
+      {room.teacher ? <div className="chat-channel-tabs" role="group" aria-label="팀별 채팅">
+        {room.teams.map(entry=><button type="button" className="chat-channel-tab" aria-pressed={entry.id===chatTeam.id}
+          key={entry.id} onClick={()=>setSelectedTeam(entry.id)}><span>{entry.name}</span>
+          <UnreadDot room={room} team={entry} user={user} store={store} faculty /></button>)}
+      </div> : <>
+        <div className="chat-channel-tabs" role="group" aria-label="채팅 종류">
+          <button type="button" className="chat-channel-tab" aria-pressed={!recipient && !faculty}
+            onClick={()=>{setFacultyChat(false);setPeer('');}}><span>팀 전체</span>
+            <UnreadDot room={room} team={chatTeam} user={user} store={store} /></button>
+          {room.type==='class' && <button type="button" className="chat-channel-tab" aria-pressed={faculty}
+            onClick={()=>{setFacultyChat(true);setPeer('');}}><span>교수와 대화</span>
+            <UnreadDot room={room} team={chatTeam} user={user} store={store} faculty /></button>}
+        </div>
+        <div className="chat-channel-tabs chat-peer-tabs" role="group" aria-label="1:1 채팅 팀원">
+          <span className="chat-tabs-label">1:1</span>
+          {peers.length ? peers.map(member=><button type="button" className="chat-channel-tab" aria-pressed={peer===member.id}
+            key={member.id} onClick={()=>{setFacultyChat(false);setPeer(member.id);}}><span>{displayName(member)}</span>
+            <UnreadDot room={room} team={chatTeam} user={user} store={store} peer={member.id} /></button>)
+            : <span className="chat-no-peers">채팅할 팀원이 없어요</span>}
+        </div>
       </>}
     </div>
     <Conversation key={chatTeam.id+'/'+(faculty ? 'faculty' : recipient?.id ?? 'group')} room={room} team={chatTeam} user={user} store={store} peer={recipient?.id} faculty={faculty} />
@@ -60,6 +71,23 @@ export function TeamChat({room,team,user,store}: {room:Room;team:Team;user:User;
       {content}
     </dialog>}
   </> : <section className="panel team-chat" style={style} aria-labelledby="team-chat-title">{content}</section>;
+}
+
+function UnreadDot({room,team,user,store,peer,faculty=false}: {
+  room:Room;team:Team;user:User;store:Store;peer?:string;faculty?:boolean;
+}) {
+  const [unread,setUnread] = useState(false);
+  useEffect(()=>{
+    if (store.demo) { setUnread(false); return; }
+    const channel = {code:room.code,team:team.id,peer,faculty};
+    let messages:ChatMessage[] = [];
+    let reads:Record<string,number> = {};
+    const update = ()=>setUnread(messages.some(message=>!message.pending && message.sender!==user.id && message.createdAt>(reads[user.id] ?? 0)));
+    const stopMessages = store.watchChat(channel,(items,error)=>{messages=error ? [] : items;update();});
+    const stopReads = store.watchChatReads(channel,value=>{reads=value;update();});
+    return ()=>{stopMessages();stopReads();};
+  },[room.code,team.id,user.id,store,peer,faculty]);
+  return unread ? <span className="chat-new-dot" role="img" aria-label="새 메시지" title="새 메시지" /> : null;
 }
 
 function Conversation({room,team,user,store,peer,faculty}: {room:Room;team:Team;user:User;store:Store;peer?:string;faculty:boolean}) {
